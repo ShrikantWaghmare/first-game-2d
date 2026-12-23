@@ -1,5 +1,12 @@
 name: Android build
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      production:
+        description: 'Public release with REAL ads (leave off for closed testing with test ads)'
+        type: boolean
+        default: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,17 +25,22 @@ jobs:
         with:
           name: loopflip-test-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Build signed release bundle (only after signing secrets are added)
+      - name: Check release settings
+        if: github.event_name == 'workflow_dispatch' && inputs.production
+        run: npm run check-release
+      - name: Build signed release bundle
+        if: github.event_name == 'workflow_dispatch'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then echo "No signing secrets yet, skipping."; exit 0; fi
-          npm run check-release
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Signing secrets are missing"; exit 1; fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           cd android && KEYSTORE_FILE="$RUNNER_TEMP/release.jks" bash gradlew bundleRelease
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab
       - uses: actions/upload-artifact@v6
         with:
           name: loopflip-release-aab

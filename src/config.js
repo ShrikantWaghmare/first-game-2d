@@ -6,7 +6,7 @@ export const CONFIG = {
     interstitial: '',
     rewarded: '',
   },
-  PRIVACY_URL: '',       // public https link to your privacy policy
+  PRIVACY_URL: 'https://shrikantwaghmare.github.io/privacy-policy.html',  // page must be live before upload
 };
 
 // Google's official sample ad units (safe to click while testing).

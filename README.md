@@ -33,8 +33,11 @@ With Android Studio instead: install Node 24, run `npm ci`, `npm run sync`, open
 4. Fill in `store/privacy-policy.html`, host it at a public https address, and set `PRIVACY_URL`.
 5. Make a signing key (keep it and its passwords safe, never commit it):
    `keytool -genkeypair -v -keystore release.jks -alias loopflip -keyalg RSA -keysize 2048 -validity 10000`
-6. Add GitHub secrets `KEYSTORE_BASE64` (`base64 -w0 release.jks`), `KEYSTORE_PASSWORD`,
-   `KEY_ALIAS`, `KEY_PASSWORD`. Run the build; download `loopflip-release-aab`.
+6. For closed testing, run Actions > Android build > Run workflow with `production` off (test ads).
+   For the public release tick `production` (needs steps 2-4). Version codes increase automatically.
+
+   Signing secrets: add GitHub secrets `KEYSTORE_BASE64` (`base64 -w0 release.jks`), `KEYSTORE_PASSWORD`,
+   `KEY_ALIAS`, `KEY_PASSWORD`. Download `loopflip-release-aab`.
 7. Never tap your own live ads. AdMob can suspend the account.
 
 ## Play Console
@@ -46,7 +49,7 @@ With Android Studio instead: install Node 24, run `npm ci`, `npm run sync`, open
   Confirm against Google's current AdMob data disclosure page.
 - Graphics are in `store/`; text is in `store/listing.txt`.
 - After release, publish `app-ads.txt` on your developer website (AdMob gives the line).
-- Each update: raise `versionCode` in `android/app/build.gradle`.
+- Exact form answers: `store/play-console-answers.md`.
 
 ## Tests
 `npm test` (game logic, ad handling) and `python3 tests/browser_test.py` (full UI, needs Playwright).
