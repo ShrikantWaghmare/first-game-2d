@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Loop Flip</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="home">
+<canvas id="game" aria-label="Game area"></canvas>
+
+<div id="hud">
+  <div class="wallet">&#9670; <span data-gems>0</span></div>
+  <button id="pause" aria-label="Pause">&#10073;&#10073;</button>
+</div>
+
+<section id="home" class="panel">
+  <header><h1>Loop <br>Flip</h1><p>Best <b data-best>0</b></p></header>
+  <div class="actions">
+    <button id="gift" class="chip">Daily gift</button>
+    <button id="play" class="primary">Play</button>
+    <div class="row"><button id="openSkins">Skins</button><button id="openSettings">Settings</button></div>
+  </div>
+</section>
+
+<section id="ready" class="hint"><p id="readyText">Tap to start</p><small>Tap to flip across the ring. Dodge the spikes.</small></section>
+
+<section id="paused" class="panel dim">
+  <h2>Paused</h2>
+  <div class="actions"><button id="resume" class="primary">Resume</button><button id="quit">Home</button></div>
+</section>
+
+<section id="revive" class="panel dim">
+  <h2>Continue?</h2>
+  <div id="count">5</div>
+  <div class="actions">
+    <button id="watch" class="primary" data-lock>&#9654; Watch ad to continue</button>
+    <button id="skip" data-lock>No thanks</button>
+  </div>
+</section>
+
+<section id="over" class="panel dim">
+  <h2 id="overTitle">Game over</h2>
+  <div id="overScore">0</div>
+  <p>Best <b data-best>0</b> &middot; <span id="runGems">+0</span> &#9670;</p>
+  <div class="actions">
+    <button id="double" class="chip" data-lock>&#9654; Watch ad: double gems</button>
+    <button id="again" class="primary" data-lock>Play again</button>
+    <button id="toHome" data-lock>Home</button>
+  </div>
+</section>
+
+<section id="skins" class="panel solid">
+  <h2>Skins</h2>
+  <p>&#9670; <span data-gems>0</span></p>
+  <div id="grid"></div>
+  <div class="actions"><button class="back">Back</button></div>
+</section>
+
+<section id="settings" class="panel solid">
+  <h2>Settings</h2>
+  <div class="actions">
+    <button id="sound"></button>
+    <button id="vibe"></button>
+    <button id="privacy">Privacy choices</button>
+    <button id="policy">Privacy policy</button>
+    <button class="back">Back</button>
+  </div>
+</section>
+
+<section id="ad" class="panel solid"><p>Loading ad&hellip;</p></section>
+
+<div id="toast" role="status"></div>
+<div id="fakebanner" hidden>Sample banner ad</div>
+<script src="bundle.js"></script>
+</body>
+</html>

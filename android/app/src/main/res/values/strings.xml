@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Loop Flip</string>
+    <string name="title_activity_main">Loop Flip</string>
+    <string name="package_name">com.shrikant.loopflip</string>
+    <string name="custom_url_scheme">com.shrikant.loopflip</string>
+    <!-- EDIT BEFORE RELEASE: your AdMob APP ID (has a ~). This is Google's test ID. -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+</resources>

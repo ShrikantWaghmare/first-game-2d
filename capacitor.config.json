@@ -1,0 +1,7 @@
+{
+  "appId": "com.shrikant.loopflip",
+  "appName": "Loop Flip",
+  "webDir": "www",
+  "plugins": { "SystemBars": { "style": "DARK" } },
+  "android": { "backgroundColor": "#151a3d" }
+}
