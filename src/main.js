@@ -2,26 +2,33 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { AdMob, RewardAdPluginEvents, InterstitialAdPluginEvents, BannerAdPluginEvents } from '@capacitor-community/admob';
-import { createGame, step, flip, revive, speedFor, STEP, R, TRACK, BALL_R, SPIKE_HALF, SPIKE_H, HORIZON, TAU } from './core.js';
-import { SKINS, REVIVE_MIN_SCORE, interstitialDue, giftFor, dayNumber, pickSkin, loadSave, storeSave } from './rules.js';
+import { MODES } from './modes.js';
+import { progress } from './crowd.js';
+import { SKINS, interstitialDue, giftFor, dayNumber, pickSkin, loadSave, storeSave } from './rules.js';
 import { createAds } from './ads.js';
 import { createWebAds } from './webads.js';
 import { createAudio } from './audio.js';
+import { createView } from './view3d.js';
 import { CONFIG, TEST_UNITS } from './config.js';
 
+const STEP = 1 / 120;
 const native = Capacitor.isNativePlatform();
 const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
 const save = loadSave();
 const audio = createAudio();
 audio.enabled = save.sound;
 
-let screen = 'home', game = createGame(1), runId = 0;
+let screen = 'home', game = MODES[save.mode].create(save), runId = 0;
 let started = false, finalized = false, rewardedThisRun = false, doubled = false;
 let busy = false, adHold = false, hidden = false;
-let bestAtStart = 0;
-let gamesSinceAd = 0, lastAdAt = Date.now();
-let lockLeft = 0, countLeft = 0, dieLeft = 0, shake = 0, acc = 0, last = 0, clock = 0;
-let particles = [], texts = [], trail = [];
+let bestAtStart = 0, gamesSinceAd = 0, lastAdAt = Date.now();
+let lockLeft = 0, countLeft = 0, dieLeft = 0, acc = 0, last = 0;
+let dragId = null, lastX = 0;
+
+let view = null;
+try { view = createView($('#game')); } catch { document.body.classList.add('no3d'); }
+const mode = () => MODES[save.mode];
 
 const hooks = {
   adStart() { adHold = true; pause(); audio.hold(true); },
@@ -43,17 +50,21 @@ function show(name) {
   screen = name;
   document.body.dataset.screen = name;
   lockLeft = name === 'over' || name === 'revive' ? 0.7 : 0;   // stops frantic taps hitting ad buttons
-  document.querySelectorAll('[data-lock]').forEach((b) => { b.disabled = lockLeft > 0; });
+  $$('[data-lock]').forEach((b) => { b.disabled = lockLeft > 0; });
   updateBanner();
   refresh();
 }
 
 function refresh() {
-  document.querySelectorAll('[data-gems]').forEach((e) => { e.textContent = save.gems; });
-  document.querySelectorAll('[data-best]').forEach((e) => { e.textContent = save.best; });
+  document.body.dataset.mode = save.mode;
+  $$('[data-gems]').forEach((e) => { e.textContent = save.gems; });
+  $('[data-stat=loop]').textContent = `Best ${save.best}`;
+  $('[data-stat=rush]').textContent = `Best ${save.bestRush}`;
+  $('[data-stat=crowd]').textContent = `Level ${save.level}`;
+  $$('.mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === save.mode)));
   const gift = giftFor(save);
   $('#gift').style.visibility = gift.available ? 'visible' : 'hidden';
-  $('#gift').textContent = `Daily gift +${gift.amount} \u25C6`;
+  $('#gift').textContent = `\u{1F381} +${gift.amount} \u25C6`;
   $('#sound').textContent = `Sound: ${save.sound ? 'On' : 'Off'}`;
   $('#vibe').textContent = `Vibration: ${save.vibe ? 'On' : 'Off'}`;
   $('#privacy').hidden = !ads.privacyRequired();
@@ -69,6 +80,14 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
 }
 
+function pop(text, kind = '') {
+  const el = document.createElement('b');
+  el.textContent = text;
+  el.className = kind;
+  $('#pop').replaceChildren(el);
+  el.addEventListener('animationend', () => el.remove());
+}
+
 function buzz(strong) {
   if (!save.vibe) return;
   if (native) Haptics.impact({ style: strong ? ImpactStyle.Heavy : ImpactStyle.Light }).catch(() => {});
@@ -76,14 +95,28 @@ function buzz(strong) {
 }
 
 // ---------- run flow ----------
+function fresh() {
+  game = mode().create(save);
+  view?.clear();
+  $('#pop').replaceChildren();
+}
+
 function newRun() {
   runId += 1;
-  game = createGame((Math.random() * 2 ** 32) >>> 0);
+  fresh();
   started = finalized = rewardedThisRun = doubled = false;
-  bestAtStart = save.best;
-  particles = []; texts = []; trail = []; acc = 0; shake = 0;
-  $('#readyText').textContent = 'Tap to start';
+  bestAtStart = save.mode === 'rush' ? save.bestRush : save.best;
+  acc = 0;
+  $('#readyText').textContent = save.mode === 'crowd' ? `Level ${game.level}: tap to start` : 'Tap to start';
+  $('#readyHint').textContent = mode().hint;
   show('ready');
+}
+
+function record() {          // saved as soon as it happens, so an app kill cannot lose it
+  if (save.mode === 'loop') save.best = Math.max(save.best, game.score);
+  else if (save.mode === 'rush') save.bestRush = Math.max(save.bestRush, game.score);
+  else if (game.won) save.level = Math.max(save.level, game.level + 1);
+  storeSave(save);
 }
 
 function bankRun() {
@@ -92,34 +125,37 @@ function bankRun() {
   save.games += 1;
   gamesSinceAd += 1;
   save.gems += game.gems;
-  const isBest = game.score > bestAtStart;
-  save.best = Math.max(save.best, game.score);
-  storeSave(save);
+  const isBest = save.mode !== 'crowd' && game.score > bestAtStart;
+  record();
   return isBest;
 }
 
 function finishRun() {
   const isBest = bankRun();
-  $('#overTitle').textContent = isBest ? 'New best!' : 'Game over';
-  $('#overScore').textContent = game.score;
+  const crowd = save.mode === 'crowd';
+  $('#overTitle').textContent = crowd ? (game.won ? `Level ${game.level} complete!` : 'So close!') : isBest ? 'New best!' : 'Game over';
+  $('#overScore').textContent = crowd ? (game.won ? `\u2605 ${game.count}` : `${Math.round(progress(game) * 100)}%`) : game.score;
+  $('#overSub').textContent = crowd ? (game.won ? `Next: level ${save.level}` : 'Try the level again') : `Best ${save.mode === 'rush' ? save.bestRush : save.best}`;
+  $('#again').textContent = crowd && game.won ? 'Next level' : 'Play again';
   $('#runGems').textContent = `+${game.gems}`;
-  if (isBest) audio.best();
+  if (isBest) { audio.best(); view?.confetti(); }
   show('over');
 }
 
 function goHome() {
   if (started) bankRun();
   runId += 1;
-  game = createGame(1);
   started = false;
-  particles = []; texts = []; trail = []; shake = 0;
+  fresh();
   show('home');
 }
 
-function tapField() {
-  audio.unlock();
-  if (screen === 'ready') { started = true; acc = 0; show('playing'); }
-  else if (screen === 'playing') { flip(game); drain(); }
+function selectMode(key) {
+  if (screen !== 'home' || !MODES[key] || key === save.mode) return;
+  save.mode = key;
+  storeSave(save);
+  fresh();
+  refresh();
 }
 
 function pause() { if (screen === 'playing') show('paused'); }
@@ -144,9 +180,9 @@ async function watchRevive() {
   busy = false;
   if (res.shown) lastAdAt = Date.now();
   if (id !== runId) return;
-  if (res.earned && revive(game)) {
+  if (res.earned && mode().revive(game)) {
     rewardedThisRun = true;
-    trail = []; acc = 0;
+    acc = 0;
     $('#readyText').textContent = 'Tap to continue';
     show('ready');
   } else {
@@ -178,8 +214,7 @@ async function doubleGems() {
 async function leaveOver(next) {
   if (busy || screen !== 'over' || lockLeft > 0) return;
   busy = true;
-  const due = interstitialDue({ totalGames: save.games, gamesSinceAd, msSinceAd: Date.now() - lastAdAt, rewardedThisRun });
-  if (due) {
+  if (interstitialDue({ totalGames: save.games, gamesSinceAd, msSinceAd: Date.now() - lastAdAt, rewardedThisRun })) {
     show('ad');
     const res = await ads.showInterstitial();
     if (res.shown) { gamesSinceAd = 0; lastAdAt = Date.now(); }
@@ -197,157 +232,68 @@ function back() {
 }
 
 // ---------- events from the simulation ----------
-const point = (angle, radius) => [Math.cos(angle) * radius, Math.sin(angle) * radius];
-
-function burst(x, y, color, n, speed) {
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * TAU, v = speed * (0.3 + Math.random());
-    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.7, color });
-  }
-}
-
 function drain() {
-  const events = game.events.splice(0);
-  for (const e of events) {
-    const [x, y] = point(game.theta, R + game.pos * TRACK);
-    if (e.type === 'flip') { audio.flip(); buzz(false); }
+  for (const e of game.events.splice(0)) {
+    if (e.type === 'flip' || e.type === 'move') { audio.flip(); buzz(false); }
     else if (e.type === 'pass') audio.pass(game.passed);
-    else if (e.type === 'close') { audio.close(); texts.push({ t: 'CLOSE! +3', life: 0.9 }); }
-    else if (e.type === 'gem') { audio.gem(); burst(x, y, '#7df9ff', 8, 70); }
-    else if (e.type === 'die') {
-      audio.die(); buzz(true);
-      burst(x, y, SKINS[save.skin].color, 30, 160);
-      shake = 0.35; dieLeft = 0.7;
-      if (game.score > save.best) { save.best = game.score; storeSave(save); }   // survive an app kill
-      show('dying');
+    else if (e.type === 'close') { audio.close(); view?.punch(); pop('CLOSE! +3'); }
+    else if (e.type === 'gem') { audio.gem(); view?.burst(0x3ff0ff, 5, 3); }
+    else if (e.type === 'heart') { audio.good(); pop('+1 \u2665', 'good'); }
+    else if (e.type === 'gate') {
+      const text = `${e.diff >= 0 ? '+' : '\u2212'}${Math.abs(e.diff)}`;
+      if (e.good) { audio.good(); view?.punch(); view?.burst([0xffffff, 0x3ff0ff], 20, 5); pop(text, 'good'); }
+      else { audio.hit(); buzz(true); view?.shake(); pop(text, 'bad'); }
+    } else if (e.type === 'hit') {
+      audio.hit(); buzz(true); view?.shake(); view?.burst(0xff2f62, 16, 5);
+      pop(e.diff ? `\u2212${-e.diff}` : 'Ouch!', 'bad');
+    } else if (e.type === 'fight') { pop('FIGHT!'); view?.punch(); }
+    else if (e.type === 'win') {
+      audio.best(); view?.confetti(); pop('YOU WIN!', 'good'); record();
+      dieLeft = 1.6; show('dying');
+    } else if (e.type === 'die') {
+      audio.die(); buzz(true); view?.shake(); view?.burst(SKINS[save.skin].color, 60, 7); record();
+      dieLeft = 0.9; show('dying');
     }
   }
 }
 
-// ---------- drawing ----------
-const canvas = $('#game');
-const ctx = canvas.getContext('2d');
-let W = 0, H = 0, S = 1;
-const THEMES = [
-  { bg: '#151a3d', ring: '#5668c9', spike: '#ff4d6d' },
-  { bg: '#062f2f', ring: '#2aa39a', spike: '#ffb000' },
-  { bg: '#33113a', ring: '#a34fb5', spike: '#ffe14d' },
-  { bg: '#3a1a0c', ring: '#c96a36', spike: '#6ee7ff' },
-];
-
-function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  W = window.innerWidth; H = window.innerHeight;
-  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  S = Math.min(W / 360, H / 540);
-}
-
-function dot(x, y, r, color, alpha = 1) {
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-  ctx.globalAlpha = 1;
-}
-
-function draw(dt) {
-  const theme = THEMES[Math.floor(game.passed / 10) % THEMES.length];
-  const color = SKINS[save.skin].color;
-  ctx.fillStyle = theme.bg;
-  ctx.fillRect(0, 0, W, H);
-  ctx.save();
-  const jx = shake > 0 ? (Math.random() - 0.5) * shake * 30 : 0;
-  const jy = shake > 0 ? (Math.random() - 0.5) * shake * 30 : 0;
-  let cy = H * 0.5, scale = S, showRing = true;
-  if (screen === 'home') {          // fit the menu ring into the gap between title and buttons
-    const top = $('#home header').getBoundingClientRect().bottom;
-    const free = $('#gift').getBoundingClientRect().top - top - 24;
-    showRing = free > 90;
-    cy = top + 12 + free / 2;
-    scale = Math.min(S, free / (2 * (R + TRACK + BALL_R)));
-  }
-  if (!showRing) { ctx.restore(); return; }
-  ctx.translate(W / 2 + jx, cy + jy);
-  ctx.scale(scale, scale);
-
-  ctx.strokeStyle = theme.ring;
-  ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
-
-  const inRun = screen !== 'home' && screen !== 'skins' && screen !== 'settings';
-  if (inRun && (screen === 'ready' || screen === 'playing' || screen === 'dying' || screen === 'paused')) {
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '900 64px system-ui,Roboto,sans-serif';
-    ctx.fillText(String(game.score), 0, 0);
-    ctx.font = '700 18px system-ui,Roboto,sans-serif';
-    ctx.fillStyle = '#7df9ff';
-    ctx.fillText(`\u25C6 ${game.gems}`, 0, 46);
-    for (const s of game.spikes) {
-      const ahead = s.a - game.theta;
-      const grow = Math.max(0, Math.min(1, (HORIZON - ahead) / 0.35));
-      ctx.globalAlpha = ahead < 0 ? Math.max(0, 1 + ahead / 0.7) : 1;
-      const half = SPIKE_HALF / R;
-      const p1 = point(s.a - half, R + s.side * 2);
-      const p2 = point(s.a + half, R + s.side * 2);
-      const tip = point(s.a, R + s.side * (3 + SPIKE_H * grow));
-      ctx.fillStyle = theme.spike;
-      ctx.beginPath(); ctx.moveTo(...p1); ctx.lineTo(...tip); ctx.lineTo(...p2); ctx.closePath(); ctx.fill();
-      ctx.globalAlpha = 1;
+// ---------- HUD ----------
+const hud = { score: '', hearts: '', bar: -1 };
+function drawHud() {
+  const crowd = save.mode === 'crowd';
+  const score = crowd ? `Level ${game.level}` : String(game.score);
+  if (score !== hud.score) { hud.score = score; $('#score').textContent = score; }
+  const hearts = crowd ? '' : '\u2665'.repeat(Math.max(0, game.hearts)) + '\u2661'.repeat(Math.max(0, 3 - game.hearts));
+  if (hearts !== hud.hearts) { hud.hearts = hearts; $('#hearts').textContent = hearts; }
+  if (crowd) {
+    const bar = Math.round(progress(game) * 100);
+    if (bar !== hud.bar) { hud.bar = bar; $('#progress i').style.width = `${bar}%`; }
+    const bubble = $('#bubble');
+    bubble.hidden = !view || game.count <= 0 || !(screen === 'ready' || screen === 'playing' || screen === 'paused' || screen === 'dying');
+    if (!bubble.hidden) {
+      const p = view.project(1.5);
+      bubble.textContent = game.count;
+      bubble.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
     }
-    for (const m of game.gemList) {
-      const [x, y] = point(m.a, R + m.side * TRACK);
-      ctx.fillStyle = '#7df9ff';
-      ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 8); ctx.lineTo(x - 6, y); ctx.closePath(); ctx.fill();
-    }
-  }
-
-  // ball (idles around the ring on menus)
-  const angle = inRun ? game.theta : -Math.PI / 2 + clock * 1.4;
-  const pos = inRun ? game.pos : 1;
-  if (screen !== 'dying' && screen !== 'revive' && screen !== 'over') {
-    if (screen === 'playing' || !inRun) { trail.push({ angle, pos }); if (trail.length > 16) trail.shift(); }
-    trail.forEach((t, i) => dot(...point(t.angle, R + t.pos * TRACK), BALL_R * (i / 18), color, i / 50));
-    const blink = game.invuln > 0 && Math.floor(game.invuln * 10) % 2 === 0;
-    dot(...point(angle, R + pos * TRACK), BALL_R, color, blink ? 0.35 : 1);
-  }
-
-  for (const p of particles) {
-    p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
-    dot(p.x, p.y, 3.5, p.color, Math.max(0, p.life / 0.7));
-  }
-  particles = particles.filter((p) => p.life > 0);
-  for (const t of texts) {
-    t.life -= dt;
-    ctx.globalAlpha = Math.max(0, t.life / 0.9);
-    ctx.fillStyle = '#ffe14d';
-    ctx.textAlign = 'center';
-    ctx.font = '900 26px system-ui,Roboto,sans-serif';
-    ctx.fillText(t.t, 0, -50 - (0.9 - t.life) * 30);
-    ctx.globalAlpha = 1;
-  }
-  texts = texts.filter((t) => t.life > 0);
-  ctx.restore();
+  } else $('#bubble').hidden = true;
 }
 
 // ---------- main loop ----------
 function tick(dt) {
-  clock += dt;
-  shake = Math.max(0, shake - dt);
   if (lockLeft > 0) {
     lockLeft -= dt;
     if (lockLeft <= 0) {
-      document.querySelectorAll('[data-lock]').forEach((b) => { b.disabled = false; });
+      $$('[data-lock]').forEach((b) => { b.disabled = false; });
       updateBanner();
     }
   }
   if (screen === 'playing') {
     acc += dt;
-    while (acc >= STEP && screen === 'playing') { step(game); acc -= STEP; drain(); }
+    while (acc >= STEP && screen === 'playing') { mode().step(game, STEP); acc -= STEP; drain(); }
   } else if (screen === 'dying') {
     dieLeft -= dt;
     if (dieLeft <= 0) {
-      if (!game.revived && game.score >= REVIVE_MIN_SCORE && ads.rewardedReady()) {
+      if (game.dead && !game.revived && mode().canRevive(game) && ads.rewardedReady()) {
         countLeft = 5; $('#count').textContent = '5'; show('revive');
       } else finishRun();
     }
@@ -364,21 +310,46 @@ function frame(ts) {
   const dt = last && !hidden ? Math.min(0.1, Math.max(0, (ts - last) / 1000)) : 0;
   last = ts;
   tick(dt);
-  draw(screen === 'paused' ? 0 : dt);
+  view?.render({ mode: save.mode, screen, game, dt: screen === 'paused' ? 0 : dt, color: SKINS[save.skin].color });
+  drawHud();
   requestAnimationFrame(frame);
 }
 
 // ---------- input ----------
-canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); tapField(); });
+const canvas = $('#game');
+function press(x) {
+  audio.unlock();
+  if (screen === 'ready') { started = true; acc = 0; show('playing'); }
+  else if (screen === 'playing') { mode().press(game, x); drain(); }
+}
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  dragId = e.pointerId; lastX = e.clientX;
+  canvas.setPointerCapture?.(e.pointerId);
+  press(e.clientX / window.innerWidth);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== dragId) return;
+  if (screen === 'playing') mode().drag?.(game, (e.clientX - lastX) / window.innerWidth);
+  lastX = e.clientX;
+});
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => { if (e.pointerId === dragId) dragId = null; });
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
-  if (e.code === 'Space' && (screen === 'ready' || screen === 'playing')) { e.preventDefault(); tapField(); }
-  else if (e.code === 'Escape') back();
+  const playable = screen === 'ready' || screen === 'playing';
+  if (e.code === 'Escape' && !e.repeat) back();
+  if (!playable) return;
+  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); press(0.75); }
+  if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+    const right = e.code === 'ArrowRight';
+    if (save.mode === 'crowd' && screen === 'playing') mode().drag(game, right ? 0.06 : -0.06);
+    else if (!e.repeat) press(right ? 0.75 : 0.25);
+  }
 });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-const click = (sel, fn) => document.querySelectorAll(sel).forEach((el) => el.addEventListener('click', () => { audio.unlock(); el.blur(); fn(); }));
-click('#play', () => { if (screen === 'home' && !busy) newRun(); });
+const click = (sel, fn) => $$(sel).forEach((el) => el.addEventListener('click', () => { audio.unlock(); el.blur(); fn(el); }));
+click('#play', () => { if (screen === 'home' && !busy && view) newRun(); });
+click('.mode', (el) => selectMode(el.dataset.mode));
 click('#pause', pauseOrLeave);
 click('#resume', resume);
 click('#quit', () => { if (screen === 'paused') goHome(); });
@@ -424,6 +395,7 @@ function setHidden(v) {
   if (v) pause();
   audio.hold(v || adHold);
 }
+const resize = () => view?.resize(window.innerWidth, window.innerHeight);
 document.addEventListener('visibilitychange', () => setHidden(document.visibilityState === 'hidden'));
 window.addEventListener('resize', resize);
 if (native) {
@@ -436,4 +408,4 @@ show('home');
 requestAnimationFrame(frame);
 ads.init().then(() => { updateBanner(); refresh(); });
 
-if (!native) window.__loopflip = { get screen() { return screen; }, get game() { return game; }, save, back, speedFor };
+if (!native) window.__loopflip = { get screen() { return screen; }, get game() { return game; }, save, back };

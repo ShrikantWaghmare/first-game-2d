@@ -2,15 +2,19 @@ TITLE (max 30)
 Loop Flip: One Tap Dodge
 
 SHORT DESCRIPTION (max 80)
-One tap to flip. Dodge spikes, grab gems, beat your best. How far can you go?
+3 fun 3D games in one: flip the ring, rush the road, grow your crowd!
 
 FULL DESCRIPTION
-Tap to flip your ball inside or outside the ring. Miss the spikes. Keep going.
+Three quick 3D games in one. Easy to start, hard to put down.
 
-- One-finger control, learn it in 3 seconds
-- Flip at the last moment for a CLOSE bonus (+3)
-- Speed builds as your score climbs
-- Collect gems and unlock new skins
+RING - tap to hop inside or outside the ring and miss the spikes.
+RUSH - tap left or right to weave through traffic blocks.
+CROWD - drag your crowd through the best gates, grow big and beat the boss.
+
+- One-finger controls
+- Three lives in Ring and Rush
+- Endless Crowd levels
+- Gems and unlockable colours
 - Daily gift streak
 - Plays offline
 

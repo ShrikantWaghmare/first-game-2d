@@ -7,15 +7,16 @@ export const SPIKE_HALF = 10;      // spike half width along the ring
 export const SPIKE_H = 24;
 export const STEP = 1 / 120;       // physics step (s)
 export const FLIP_TIME = 0.11;     // s to cross from one side to the other
-export const HIT = (BALL_R * 0.7 + SPIKE_HALF * 0.6) / R;  // forgiving hit box (rad)
+export const HIT = (BALL_R * 0.55 + SPIKE_HALF * 0.5) / R;  // forgiving hit box (rad)
 export const GEM_HIT = (BALL_R + 7) / R;
-export const CLOSE_T = 0.15;       // late-flip window for the CLOSE bonus (s)
+export const CLOSE_T = 0.2;
+export const HEARTS = 3;          // lives per run       // late-flip window for the CLOSE bonus (s)
 export const HORIZON = TAU * 0.8;  // how far ahead spikes appear (rad)
-export const FIRST_SPIKE = 3.0;    // rad ahead of the start point
+export const FIRST_SPIKE = 3.4;    // rad ahead of the start point
 export const REVIVE_CLEAR = 2.4;   // rad cleared ahead after a revive
 
-export const speedFor = (passed) => Math.min(3.6, 2.0 + passed * 0.032);
-export const minGapTime = (n) => Math.max(0.46, 0.78 - n * 0.006);
+export const speedFor = (passed) => Math.min(2.7, 1.5 + passed * 0.018);
+export const minGapTime = (n) => Math.max(0.62, 1.05 - n * 0.006);
 
 export function rng(seed) {
   let t = seed >>> 0;
@@ -33,7 +34,7 @@ export function createGame(seed = Date.now()) {
     rand: rng(seed), theta: start, side: 1, pos: 1,
     score: 0, passed: 0, gems: 0, spawned: 0, run: 0, lastSide: 0,
     spikes: [], gemList: [], nextA: start + FIRST_SPIKE,
-    invuln: 0, dead: false, revived: false, events: [],
+    invuln: 0, hearts: HEARTS, dead: false, revived: false, events: [],
   };
   spawn(g);
   return g;
@@ -42,14 +43,14 @@ export function createGame(seed = Date.now()) {
 function spawn(g) {
   while (g.nextA < g.theta + HORIZON) {
     let side = g.rand() < 0.5 ? -1 : 1;
-    if (side === g.lastSide && g.run >= 3) side = -side;   // never 4 alike in a row
+    if (side === g.lastSide && g.run >= 2) side = -side;   // never 3 alike in a row
     g.run = side === g.lastSide ? g.run + 1 : 1;
     g.lastSide = side;
     const a = g.nextA;
     g.spikes.push({ a, side, passed: false, close: false });
     g.spawned += 1;
     // Gap is sized for the speed the player will have there, so reaction time never drops below minGapTime.
-    const gap = speedFor(g.spawned) * (minGapTime(g.spawned) + g.rand() * 0.5);
+    const gap = speedFor(g.spawned) * (minGapTime(g.spawned) + g.rand() * 0.45);
     if (g.rand() < 0.5) g.gemList.push({ a: a + gap / 2, side: g.rand() < 0.5 ? -1 : 1, taken: false });
     g.nextA = a + gap;
   }
@@ -79,9 +80,16 @@ export function step(g, dt = STEP) {
     if (s.passed) continue;
     const d = g.theta - s.a;
     if (Math.abs(d) < HIT && g.pos * s.side > 0.25 && g.invuln <= 0) {
-      g.dead = true;
-      g.events.push({ type: 'die' });
-      return;
+      s.passed = true;
+      g.hearts -= 1;
+      g.invuln = 1.3;
+      if (g.hearts <= 0) {
+        g.dead = true;
+        g.events.push({ type: 'die' });
+        return;
+      }
+      g.events.push({ type: 'hit' });
+      continue;
     }
     if (d >= HIT) {
       s.passed = true;
@@ -106,6 +114,7 @@ export function revive(g) {
   if (!g.dead || g.revived) return false;
   g.dead = false;
   g.revived = true;
+  g.hearts = 2;
   g.spikes = g.spikes.filter((s) => s.a - g.theta > REVIVE_CLEAR);
   g.gemList = g.gemList.filter((m) => m.a - g.theta > REVIVE_CLEAR);
   g.nextA = Math.max(g.nextA, g.theta + REVIVE_CLEAR);

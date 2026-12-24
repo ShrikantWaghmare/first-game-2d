@@ -1,6 +1,10 @@
 # Loop Flip
 
-One-tap arcade game. Capacitor 9 + AdMob. Portrait, Android 8+ (API 26), targets API 37.
+3D one-finger arcade game with three modes. Capacitor 9 + three.js + AdMob. Portrait, Android 8+.
+
+- **Ring:** tap to hop inside or outside the ring. 3 lives.
+- **Rush:** tap left or right to change lane. 3 lives.
+- **Crowd:** drag through gates, dodge rollers, beat the boss. Endless levels.
 
 ## Play it now
 Open `LoopFlip-play.html` in any browser. Ads there are placeholders.
@@ -14,6 +18,7 @@ Open `LoopFlip-play.html` in any browser. Ads there are placeholders.
 With Android Studio instead: install Node 24, run `npm ci`, `npm run sync`, open `android/`.
 
 ## Test on the phone before release
+- [ ] All three modes run smoothly (try your oldest phone)
 - [ ] Banner on home and game-over screens, not covering buttons
 - [ ] "Watch ad to continue" revives; closing the ad early does not
 - [ ] "Double gems" pays once

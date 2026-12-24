@@ -8,22 +8,46 @@
 </head>
 <body data-screen="home">
 <canvas id="game" aria-label="Game area"></canvas>
+<p id="no3d">This phone cannot show 3D graphics. Update &quot;Android System WebView&quot; in Play Store and reopen.</p>
 
 <div id="hud">
   <div class="wallet">&#9670; <span data-gems>0</span></div>
   <button id="pause" aria-label="Pause">&#10073;&#10073;</button>
 </div>
+<div id="top">
+  <div id="score">0</div>
+  <div id="hearts"></div>
+  <div id="progress"><i></i></div>
+</div>
+<div id="bubble" hidden></div>
+<div id="pop"></div>
 
 <section id="home" class="panel">
-  <header><h1>Loop <br>Flip</h1><p>Best <b data-best>0</b></p></header>
+  <header>
+    <h1>Loop <span>Flip</span></h1>
+    <button id="gift" class="chip">Gift</button>
+  </header>
   <div class="actions">
-    <button id="gift" class="chip">Daily gift</button>
-    <button id="play" class="primary">Play</button>
+    <div id="modes">
+      <button class="mode" data-mode="loop">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="35" cy="13" r="7" fill="#ffd23f"/></svg>
+        <b>Ring</b><small data-stat="loop"></small>
+      </button>
+      <button class="mode" data-mode="rush">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 6 6 44M33 6l9 38" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none"/><circle cx="24" cy="32" r="8" fill="#ffd23f"/></svg>
+        <b>Rush</b><small data-stat="rush"></small>
+      </button>
+      <button class="mode" data-mode="crowd">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><g fill="#ffd23f"><circle cx="24" cy="15" r="8"/></g><g fill="currentColor"><circle cx="12" cy="32" r="8"/><circle cx="36" cy="32" r="8"/><circle cx="24" cy="37" r="8"/></g></svg>
+        <b>Crowd</b><small data-stat="crowd"></small>
+      </button>
+    </div>
+    <button id="play" class="primary">PLAY</button>
     <div class="row"><button id="openSkins">Skins</button><button id="openSettings">Settings</button></div>
   </div>
 </section>
 
-<section id="ready" class="hint"><p id="readyText">Tap to start</p><small>Tap to flip across the ring. Dodge the spikes.</small></section>
+<section id="ready" class="hint"><p id="readyText">Tap to start</p><small id="readyHint"></small></section>
 
 <section id="paused" class="panel dim">
   <h2>Paused</h2>
@@ -42,7 +66,7 @@
 <section id="over" class="panel dim">
   <h2 id="overTitle">Game over</h2>
   <div id="overScore">0</div>
-  <p>Best <b data-best>0</b> &middot; <span id="runGems">+0</span> &#9670;</p>
+  <p><span id="overSub"></span> &middot; <span id="runGems">+0</span> &#9670;</p>
   <div class="actions">
     <button id="double" class="chip" data-lock>&#9654; Watch ad: double gems</button>
     <button id="again" class="primary" data-lock>Play again</button>

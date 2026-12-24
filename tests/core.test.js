@@ -36,7 +36,7 @@ test('spikes are never closer than 0.45 s', () => {
     while (g.passed < 150) {
       const n = g.spikes.find((s) => !s.passed);
       if (n !== prev) {
-        if (prev) assert.ok((n.a - prev.a) / speedFor(g.passed) >= 0.459);
+        if (prev) assert.ok((n.a - prev.a) / speedFor(g.passed) > 0.619);
         prev = n;
       }
       g.invuln = 1;
@@ -48,7 +48,7 @@ test('spikes are never closer than 0.45 s', () => {
 test('doing nothing ends the run', () => {
   for (let seed = 1; seed <= 100; seed++) {
     const g = createGame(seed);
-    for (let i = 0; i < 120 * 30 && !g.dead; i++) step(g);
+    for (let i = 0; i < 120 * 90 && !g.dead; i++) step(g);
     assert.equal(g.dead, true);
   }
 });
@@ -112,4 +112,14 @@ test('daily gift and skin shop', () => {
   assert.equal(s.gems, 0);
   assert.equal(pickSkin(s, 0), true);
   assert.equal(pickSkin(s, 99), false);
+});
+
+test('three lives: two hits keep playing, the third ends the run', () => {
+  const g = createGame(5);
+  const hits = [];
+  for (let i = 0; i < 120 * 90 && !g.dead; i++) {
+    step(g);
+    for (const e of g.events.splice(0)) if (e.type === 'hit' || e.type === 'die') hits.push(e.type);
+  }
+  assert.deepEqual(hits, ['hit', 'hit', 'die']);
 });

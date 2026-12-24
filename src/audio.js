@@ -33,6 +33,8 @@ export function createAudio() {
     gem: () => { tone(880, 0.08, 'square', 0.05); tone(1320, 0.12, 'square', 0.05, 0, 0.06); },
     close: () => { tone(660, 0.1, 'triangle', 0.12); tone(990, 0.16, 'triangle', 0.12, 0, 0.07); },
     die: () => tone(220, 0.45, 'sawtooth', 0.16, -180),
+    hit: () => tone(160, 0.22, 'square', 0.1, -90),
+    good: () => [620, 830, 1100].forEach((f, i) => tone(f, 0.12, 'triangle', 0.1, 0, i * 0.05)),
     best: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'triangle', 0.12, 0, i * 0.09)),
   };
 }
