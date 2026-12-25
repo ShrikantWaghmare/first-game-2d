@@ -29,9 +29,12 @@ BOT = """() => { window.__bot = true; const L = window.__loopflip;
         if (r && r.blocked.includes(g.lane) && (r.z - g.dist) / 13 < 0.6) {
           const free = [-1,0,1].filter(l => !r.blocked.includes(l)).sort((a,b) => Math.abs(a-g.lane) - Math.abs(b-g.lane))[0];
           key(free > g.lane ? 'ArrowRight' : 'ArrowLeft'); } }
-      else { const gate = g.gates.find(x => !x.done);
-        const val = (s) => s.op === '+' ? g.count + s.val : s.op === '-' ? g.count - s.val : s.op === 'x' ? g.count * s.val : g.count / s.val;
-        if (gate) g.tx = val(gate.left) >= val(gate.right) ? -1.6 : 1.6; }
+      else { const need = [0, .07, .18, .34, .55]; let t = { x: 0, z: -3 }, best = 1e9;       // munch: nearest snack, then cake
+        if (!g.full) for (const it of g.items) { if (g.mass < need[it.tier] * g.goal) continue;
+          const d = (it.x - g.x) ** 2 + (it.z - g.z) ** 2 - it.tier * 6; if (d < best) { best = d; t = it; } }
+        let dx = t.x - g.x, dz = t.z - g.z; const cx = -g.x, cz = -3 - g.z;
+        if (!g.full && Math.hypot(cx, cz) < 3.8 && dx * cx + dz * cz > 0) { const side = cx * dz - cz * dx > 0 ? 1 : -1; dx = -cz * side; dz = cx * side; }
+        const len = Math.hypot(dx, dz) || 1; g.ix = dx / len; g.iz = dz / len; }
     }
     requestAnimationFrame(run); }; run(); }"""
 
@@ -118,26 +121,38 @@ with sync_playwright() as p:
     pg.click('.fakead button:not([disabled])'); until(pg, 'ready'); check(True, 'game continues after interstitial')
     pg.evaluate('window.__loopflip.back()'); check(screen(pg) == 'home', 'back: ready -> home')
 
-    # ---- crowd ----
-    pg.click('.mode[data-mode=crowd]'); pg.click('#play'); check('Level 1' in pg.text_content('#readyText'), 'crowd level 1')
-    tap(pg); x0 = G(pg, 'game.tx')
-    pg.mouse.move(200, 500); pg.mouse.down(); pg.mouse.move(290, 500, steps=4); pg.mouse.up()
-    check(G(pg, 'game.tx') > x0 + 1, 'crowd: drag steers')
-    pg.evaluate(BOT); pg.wait_for_function('window.__loopflip.game.z > 30'); pg.screenshot(path=f'{SHOTS}/crowd.png')
-    pg.wait_for_function('window.__loopflip.game.fighting'); pg.screenshot(path=f'{SHOTS}/boss.png')
-    until(pg, 'over'); check(G(pg, 'game.won') and G(pg, 'save.level') == 2, 'crowd: level 1 won, level 2 unlocked')
+    # ---- munch ----
+    closead = lambda pg: (pg.wait_for_timeout(500), pg.query_selector('.fakead') and pg.click('.fakead button:not([disabled])'))
+    pg.click('.mode[data-mode=munch]'); pg.click('#play'); check('Level 1' in pg.text_content('#readyText'), 'munch level 1')
+    tap(pg)
+    pg.mouse.move(200, 600); pg.mouse.down(); pg.mouse.move(290, 600, steps=4)
+    stick = lambda: not pg.evaluate("document.querySelector('#stick').hidden")
+    check(G(pg, 'game.ix') > 0.9 and stick(), 'munch: sliding steers, joystick shown')
+    pg.mouse.up(); check(G(pg, 'game.ix') == 0 and not stick(), 'munch: letting go stops')
+    pg.keyboard.down('ArrowUp'); check(G(pg, 'game.iz') < -0.9, 'munch: arrow key steers')
+    pg.keyboard.up('ArrowUp'); check(G(pg, 'game.iz') == 0, 'munch: key release stops')
+    pg.evaluate(BOT); pg.wait_for_function('window.__loopflip.game.mass > 40'); pg.screenshot(path=f'{SHOTS}/munch.png')
+    pg.evaluate('window.__loopflip.back()'); left = G(pg, 'game.left'); pg.wait_for_timeout(700)
+    check(screen(pg) == 'paused' and G(pg, 'game.left') == left, 'munch: pause stops the clock')
+    pg.click('#resume'); tap(pg)
+    pg.wait_for_function('window.__loopflip.game.full'); pg.wait_for_function("!document.querySelector('#bubble').hidden")
+    pg.screenshot(path=f'{SHOTS}/cake.png')
+    until(pg, 'over'); check(G(pg, 'game.won') and G(pg, 'save.level') == 2, 'munch: level 1 won, level 2 unlocked')
     check(pg.text_content('#again') == 'Next level', 'next level button')
     pg.screenshot(path=f'{SHOTS}/win.png')
-    press(pg, '#again'); pg.wait_for_timeout(500)
-    if pg.query_selector('.fakead'): pg.click('.fakead button:not([disabled])')
+    press(pg, '#again'); closead(pg)
     until(pg, 'ready'); check(G(pg, 'game.level') == 2, 'level 2 loads')
-    # force a lost boss fight, then continue with an ad
+    # run out of time, continue with an ad, then finish the level
     pg.evaluate('window.__bot=false'); tap(pg)
-    pg.evaluate("(() => { const g = window.__loopflip.game; g.gates.forEach(x => x.done = true); g.obstacles = []; g.z = g.boss.z - 2.7; g.count = 1; })()")
-    until(pg, 'revive'); press(pg, '#watch'); claim(pg); until(pg, 'ready'); tap(pg); until(pg, 'over')
-    check(G(pg, 'game.won') and G(pg, 'save.level') == 3, 'crowd: revive finishes the boss')
-    press(pg, '#toHome'); pg.wait_for_timeout(500)
-    if pg.query_selector('.fakead'): pg.click('.fakead button:not([disabled])')
+    pg.evaluate("(() => { const g = window.__loopflip.game; g.mass = g.goal * 0.6; g.left = 0.05; })()")
+    until(pg, 'revive'); check('+20' in pg.text_content('#watch'), 'revive offers more time')
+    press(pg, '#watch'); claim(pg); until(pg, 'ready'); check(G(pg, 'game.left') == 20, 'ad gives 20 seconds'); tap(pg)
+    pg.evaluate("(() => { const g = window.__loopflip.game; g.mass = g.goal; g.x = 0; g.z = -3; })()")
+    until(pg, 'over'); check(G(pg, 'game.won') and G(pg, 'save.level') == 3, 'munch: revived run can be won')
+    press(pg, '#again'); closead(pg); until(pg, 'ready'); tap(pg)
+    pg.evaluate("window.__loopflip.game.left = 0.05"); until(pg, 'over')
+    check('Time' in pg.text_content('#overTitle') and G(pg, 'save.level') == 3, 'munch: time up keeps the level')
+    press(pg, '#toHome'); closead(pg)
     until(pg, 'home')
 
     # ---- shop, settings, persistence ----
@@ -148,7 +163,7 @@ with sync_playwright() as p:
     pg.click('#skins .back'); pg.click('#openSettings'); pg.click('#sound'); pg.click('#vibe')
     pg.click('#settings .back'); pg.reload(); pg.wait_for_function('window.__loopflip')
     s = pg.evaluate('window.__loopflip.save')
-    check(s['skin'] == 1 and not s['sound'] and not s['vibe'] and s['level'] == 3 and s['mode'] == 'crowd', 'progress survives restart')
+    check(s['skin'] == 1 and not s['sound'] and not s['vibe'] and s['level'] == 3 and s['mode'] == 'munch', 'progress survives restart')
 
     bad = new_page(init="localStorage.setItem('loopflip.save.v1','{oops')")
     check(screen(bad) == 'home', 'corrupt save handled')

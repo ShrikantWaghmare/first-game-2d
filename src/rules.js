@@ -23,7 +23,7 @@ export function sanitize(raw) {
     .filter((i) => Number.isInteger(i) && i >= 0 && i < SKINS.length);
   return {
     bestHop: int(o.bestHop), bestRush: int(o.bestRush), level: Math.max(1, int(o.level)),
-    mode: ['hop', 'rush', 'crowd'].includes(o.mode) ? o.mode : 'hop', gems: int(o.gems), games: int(o.games), owned,
+    mode: ['hop', 'rush', 'munch'].includes(o.mode) ? o.mode : 'hop', gems: int(o.gems), games: int(o.games), owned,
     skin: owned.includes(o.skin) ? o.skin : 0,
     sound: o.sound !== false, vibe: o.vibe !== false,
     giftDay: int(o.giftDay), streak: int(o.streak),

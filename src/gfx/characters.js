@@ -166,15 +166,3 @@ export function animateHero(h, t, { run = 0, air = 0, wave = 0, squash = 1 } = {
     hand.rotation.z = -k * (air * 0.9 + up * 1.4 + run * (0.7 + Math.sin(phase * 2) * 0.5)) + (up ? Math.sin(t * 11) * 0.3 : 0);
   });
 }
-
-// One merged, lighter model for drawing many followers at once.
-export function crowdModel(index) {
-  const spec = SPECS[index](9, 1);
-  const moved = (parts, x, y, z) => parts.map((p) => p.translate(x, y, z));
-  return model([
-    ...spec.body,
-    ...moved(spec.eyes, 0, spec.eyeY, 0),
-    ...SIDES.flatMap((k) => moved(spec.foot(), k * spec.footAt[0], spec.footAt[1], spec.footAt[2])),
-    ...SIDES.flatMap((k) => moved(spec.hand(), k * spec.handAt[0], spec.handAt[1], spec.handAt[2])),
-  ], 0.055);
-}

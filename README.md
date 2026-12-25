@@ -5,7 +5,7 @@ Capacitor 9 + three.js + AdMob. Portrait, Android 8+.
 
 - **Sky Hop:** drag to steer and bounce up through floating islands. 3 lives.
 - **Rush:** tap left or right to change lane. 3 lives.
-- **Crowd:** drag through gates, dodge rollers, beat the boss. Endless levels.
+- **Munch:** slide to move, eat snacks, grow, then gobble the giant cake before time runs out. Endless levels.
 
 ## Play it now
 Open `LoopFlip-play.html` in any browser. Ads there are placeholders.

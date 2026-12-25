@@ -197,67 +197,134 @@ export function stage() {              // the island on the home screen
   ], 0.05);
 }
 
-export function gatePosts() {
+// ---------- munch: snacks, the giant cake and the island ----------
+const RED = '#ff2f4f';
+
+export function cherry() {
   return model([
-    ...[-3.3, 0, 3.3].flatMap((x) => [
-      tube(0.16, 0.2, 2.5, '#ffffff', { at: [x, 1.25, 0] }, 12),
-      ball(0.26, '#ffd23f', { at: [x, 2.66, 0] }, 14),
-    ]),
-    block(6.6, 0.17, 0.17, 0.07, '#ffd23f', { at: [0, 2.4, 0] }),
-  ], 0.05);
+    ball(0.19, RED, { at: [-0.14, 0.2, 0] }, 10),
+    ball(0.19, RED, { at: [0.15, 0.21, 0.05] }, 10),
+    line([[-0.14, 0.34, 0], [-0.08, 0.52, 0], [0.04, 0.66, 0]], 0.028, '#3a8f3a', 6),
+    line([[0.15, 0.36, 0.05], [0.13, 0.54, 0.02], [0.04, 0.66, 0]], 0.028, '#3a8f3a', 6),
+    ball(0.11, '#5ee06a', { at: [0.16, 0.67, 0], size: [1.3, 0.35, 0.8] }, 8),
+  ], 0.035);
 }
 
-export function roller() {
+export function donut() {
+  const flatways = [PI / 2, 0, 0];
   return model([
-    tube(0.36, 0.36, 1.6, '#b06a30', { rot: [0, 0, PI / 2] }, 14),
-    ...SIDES.map((k) => tube(0.43, 0.43, 0.14, '#7a4322', { at: [k * 0.83, 0, 0], rot: [0, 0, PI / 2] }, 14)),
-    ...[-0.46, 0, 0.46].flatMap((x, col) => range(6).map((i) => {
-      const a = (i / 6) * PI * 2 + col * 0.5;
-      return cone(0.14, 0.36, '#f4f7ff', { at: [x, Math.cos(a) * 0.49, Math.sin(a) * 0.49], rot: [a, 0, 0] }, 8);
-    })),
+    ring(0.28, 0.16, '#e8a456', { at: [0, 0.16, 0], rot: flatways }, PI * 2, 18),
+    ring(0.28, 0.145, '#ff6fb0', { at: [0, 0.23, 0], rot: flatways, size: [1.01, 1.01, 0.8] }, PI * 2, 18),
+    ...range(7).map((i) => {
+      const a = (i / 7) * PI * 2;
+      return block(0.11, 0.04, 0.04, 0.015, ['#ffffff', '#ffd23f', '#3ff0ff'][i % 3], { at: [Math.cos(a) * 0.28, 0.35, Math.sin(a) * 0.28], rot: [0, i * 1.7, 0] }, 1);
+    }),
+  ], 0.04);
+}
+
+export function cupcake() {
+  return model([
+    tube(0.45, 0.33, 0.5, '#4cc9f0', { at: [0, 0.25, 0] }, 10),
+    ball(0.52, '#fff0f6', { at: [0, 0.58, 0], size: [1, 0.55, 1] }, 12),
+    ball(0.38, '#ffb3d1', { at: [0, 0.81, 0], size: [1, 0.65, 1] }, 12),
+    ball(0.23, '#fff0f6', { at: [0, 1.0, 0] }, 10),
+    ball(0.13, RED, { at: [0, 1.22, 0] }, 10),
+  ], 0.04);
+}
+
+export function icecream() {
+  return model([
+    cone(0.42, 1.0, '#e9a44f', { at: [0, 0.5, 0], rot: [PI, 0, 0] }, 10),
+    ball(0.52, '#ff8fb8', { at: [0, 1.17, 0] }, 14),
+    ...range(6).map((i) => {
+      const a = (i / 6) * PI * 2;
+      return ball(0.14, '#ff8fb8', { at: [Math.cos(a) * 0.4, 0.93, Math.sin(a) * 0.4] }, 8);
+    }),
+    ball(0.4, '#9be8c2', { at: [0, 1.67, 0] }, 14),
+    ball(0.11, RED, { at: [0, 2.1, 0] }, 8),
   ], 0.045);
 }
 
-export function bossBody() {
-  const horn = (k) => cone(0.3, 0.95, '#fff2df', { at: [k * 1.12, 2.86, 0], rot: [0, 0, -k * 0.65] });
+export function melon() {
   return model([
-    ball(1.5, '#8f52dd', { at: [0, 1.55, 0], size: [1.05, 1, 0.95] }, 28),
-    ball(1.05, '#d3b0ff', { at: [0, 1.12, 0.6], size: [1, 0.85, 0.76] }, 22),
-    ...SIDES.map((k) => ball(0.38, '#ffffff', { at: [k * 0.5, 2.17, 1.17], size: [1, 1, 0.7] }, 18)),
-    ...SIDES.map((k) => ball(0.17, '#2a0b33', { at: [k * 0.45, 2.12, 1.4], size: [1, 1, 0.6] }, 12)),
-    ...SIDES.map((k) => block(0.82, 0.18, 0.24, 0.08, INK, { at: [k * 0.52, 2.56, 1.24], rot: [0, 0, k * 0.42] })),
-    block(1.15, 0.38, 0.22, 0.11, '#4a0f4a', { at: [0, 1.6, 1.34] }),
-    ...SIDES.map((k) => cone(0.11, 0.22, '#ffffff', { at: [k * 0.3, 1.69, 1.47], rot: [PI, 0, 0] }, 8)),
-    ...SIDES.map((k) => cone(0.09, 0.18, '#ffffff', { at: [k * 0.14, 1.5, 1.47] }, 8)),
-    horn(-1), horn(1),
-    tube(0.66, 0.56, 0.32, '#ffd23f', { at: [0, 3.08, 0] }, 20),
-    ...range(5).flatMap((i) => {
-      const a = (i / 5) * PI * 2 + PI / 2, x = Math.cos(a) * 0.54, z = Math.sin(a) * 0.54;
-      return [cone(0.17, 0.46, '#ffd23f', { at: [x, 3.45, z] }, 10), ball(0.09, '#ff4f5e', { at: [x, 3.7, z] }, 8)];
-    }),
-    ...SIDES.map((k) => ball(0.46, '#6c36b0', { at: [k * 0.72, 0.2, 0.45], size: [1, 0.5, 1.3] }, 14)),
-  ], 0.08);
+    ball(0.93, '#2f9e4f', { at: [0, 0.85, 0], size: [1, 0.92, 1] }, 18),
+    ...range(5).map((i) => ring(0.92, 0.055, '#8fe07a', { at: [0, 0.85, 0], rot: [0, (i / 5) * PI, 0], size: [1.005, 0.925, 1] }, PI * 2, 22)),
+    line([[0, 1.68, 0], [0.04, 1.86, 0], [0.2, 1.96, 0]], 0.055, '#8a5028', 6),
+  ], 0.055);
 }
 
-export function bossArm() {             // right arm, pivot at the shoulder
+export function cake() {
+  const drips = (r, y, color, n, size) => range(n).map((i) => {
+    const a = (i / n) * PI * 2;
+    return ball(size, color, { at: [Math.cos(a) * r, y - (i % 2) * size * 0.6, Math.sin(a) * r], size: [1, i % 2 ? 1.5 : 1, 1] }, 8);
+  });
   return model([
-    line([[0, 0, 0], [0.55, -0.15, 0.15], [0.85, -0.75, 0.35]], 0.23, '#8f52dd'),
-    ball(0.44, '#8f52dd', { at: [0.9, -0.92, 0.4] }, 16),
-    ...[-1, 0, 1].map((i) => cone(0.09, 0.26, '#fff2df', { at: [0.9 + i * 0.2, -1.33, 0.5], rot: [PI, 0, 0] }, 8)),
+    tube(1.95, 1.85, 0.16, '#eef3ff', { at: [0, 0.08, 0] }, 36),
+    tube(1.62, 1.66, 0.85, '#8a4f32', { at: [0, 0.58, 0] }, 32),
+    tube(1.68, 1.68, 0.16, '#ffd9e8', { at: [0, 1.06, 0] }, 32),
+    ...drips(1.62, 1.0, '#ffd9e8', 18, 0.16),
+    tube(1.18, 1.2, 0.75, '#ff8fb8', { at: [0, 1.5, 0] }, 28),
+    tube(1.23, 1.23, 0.14, '#ffffff', { at: [0, 1.93, 0] }, 28),
+    ...drips(1.17, 1.88, '#ffffff', 14, 0.13),
+    tube(0.74, 0.76, 0.62, '#fff0c9', { at: [0, 2.31, 0] }, 24),
+    tube(0.79, 0.79, 0.12, '#ff5c8a', { at: [0, 2.66, 0] }, 24),
+    ...drips(0.74, 2.62, '#ff5c8a', 10, 0.1),
+    ...range(5).flatMap((i) => {
+      const a = (i / 5) * PI * 2 + 0.3, x = Math.cos(a) * 0.48, z = Math.sin(a) * 0.48;
+      return [tube(0.055, 0.055, 0.42, '#4cc9f0', { at: [x, 2.92, z] }, 8), cone(0.09, 0.22, '#ffb01f', { at: [x, 3.25, z] }, 8)];
+    }),
+    ball(0.23, RED, { at: [0, 2.9, 0] }, 12),
+  ], 0.06);
+}
+
+export function arrow() {
+  return model([
+    tube(0.24, 0.24, 0.7, '#ffd23f', { at: [0, 0.85, 0] }, 10),
+    cone(0.58, 0.66, '#ffd23f', { at: [0, 0.2, 0], rot: [PI, 0, 0] }, 12),
   ], 0.07);
 }
 
-export function castle() {
+export function magnet() {
   return model([
-    block(7.4, 2.6, 1.4, 0.2, '#f4e6ff', { at: [0, 1.3, 0] }),
-    ...range(7).map((i) => block(0.6, 0.5, 1.4, 0.1, '#f4e6ff', { at: [-2.7 + i * 0.9, 2.8, 0] })),
+    ring(0.28, 0.11, '#ff3f54', { at: [0, 0.66, 0] }, PI, 14),
     ...SIDES.flatMap((k) => [
-      tube(1.0, 1.15, 4.4, '#e5ceff', { at: [k * 3.9, 2.2, 0] }, 16),
-      cone(1.4, 1.9, '#ff5c8a', { at: [k * 3.9, 5.3, 0] }, 16),
-      tube(0.05, 0.05, 0.8, '#eef3ff', { at: [k * 3.9, 6.5, 0] }, 6),
-      block(0.7, 0.4, 0.07, 0.03, '#ffd23f', { at: [k * 3.9 + 0.36, 6.66, 0] }),
-      block(0.45, 0.8, 0.12, 0.2, '#6c4bb8', { at: [k * 3.9, 3.0, 1.06] }),
+      tube(0.11, 0.11, 0.3, '#ff3f54', { at: [k * 0.28, 0.52, 0] }, 10),
+      tube(0.115, 0.115, 0.17, '#eef3ff', { at: [k * 0.28, 0.29, 0] }, 10),
     ]),
-    block(1.9, 2.0, 0.24, 0.7, '#8a5028', { at: [0, 0.95, 0.66] }),
-  ], 0.08);
+  ], 0.045);
+}
+
+export function meadowTop() {          // flat details on the grass: no outlines
+  const tiles = range(100).filter((i) => (Math.floor(i / 10) + i) % 2).map((i) =>
+    block(2, 0.02, 2, 0.006, '#74d24a', { at: [-9 + (i % 10) * 2, 0.002, -9 + Math.floor(i / 10) * 2] }, 1));
+  const blankets = [[-6, 4], [6.2, -7], [5.5, 6]].flatMap(([x, z]) => range(9).map((i) =>
+    block(0.8, 0.02, 0.8, 0.006, i % 2 ? '#ffffff' : '#ff8a8f', { at: [x + ((i % 3) - 1) * 0.8, 0.012, z + (Math.floor(i / 3) - 1) * 0.8] }, 1)));
+  const flowers = range(46).map((i) => {
+    const u = Math.sin(i * 91.7) * 43758.5, v = Math.sin(i * 47.3) * 24634.6;
+    return ball(0.11, ['#ffffff', '#ffd23f', '#ff7bb0'][i % 3], { at: [(u - Math.floor(u)) * 19 - 9.5, 0.02, (v - Math.floor(v)) * 19 - 9.5], size: [1, 0.4, 1] }, 8);
+  });
+  return model([...tiles, ...blankets, ...flowers], 0);
+}
+
+export function meadowIsland() {       // the floating park the snack hunt happens on
+  const fence = range(11).flatMap((i) => {
+    const t = -10.5 + i * 2.1;
+    return [[t, -10.55], [t, 10.55], [-10.55, t], [10.55, t]].flatMap(([x, z]) => [
+      block(0.24, 0.62, 0.24, 0.08, '#fff0c9', { at: [x, 0.31, z] }, 1),
+      ball(0.17, '#ff8a5c', { at: [x, 0.68, z] }, 8),
+    ]);
+  });
+  const rails = [-10.55, 10.55].flatMap((k) => [
+    block(21, 0.1, 0.1, 0.03, '#f7e2b5', { at: [0, 0.42, k] }, 1),
+    block(0.1, 0.1, 21, 0.03, '#f7e2b5', { at: [k, 0.42, 0] }, 1),
+  ]);
+  return model([
+    block(23.4, 0.7, 23.4, 0.3, '#7edb52', { at: [0, -0.36, 0] }),
+    block(22.8, 1.3, 22.8, 0.4, '#c07b4f', { at: [0, -1.2, 0] }),
+    pyramid(14.6, 8, '#a8663f', { at: [0, -5.8, 0], rot: [PI, PI / 4, 0] }),
+    ...fence, ...rails,
+    ...[-11.1, -6, 0, 6, 11.1].flatMap((x, i) => treeParts(i % 2 ? '#ff8fc2' : '#3fc45a', x, 0, -11.2, 1.15)),
+    ...SIDES.flatMap((k) => [-6, -1, 4].flatMap((z, i) => treeParts(i === 1 ? '#2fae6a' : '#3fc45a', k * 11.15, 0, z, 0.8))),
+    ...[-11, -7, -2, 3, 8, 11].map((x, i) => ball(0.42, i % 2 ? '#2fae6a' : '#3fc45a', { at: [x, 0.2, 11.15], size: [1.2, 0.8, 0.9] }, 10)),
+  ], 0.07);
 }

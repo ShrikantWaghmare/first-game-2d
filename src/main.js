@@ -3,7 +3,7 @@ import { App } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { AdMob, RewardAdPluginEvents, InterstitialAdPluginEvents, BannerAdPluginEvents } from '@capacitor-community/admob';
 import { MODES } from './modes.js';
-import { progress } from './crowd.js';
+import { CAKE, progress } from './munch.js';
 import { SKINS, interstitialDue, giftFor, dayNumber, pickSkin, loadSave, storeSave } from './rules.js';
 import { createAds } from './ads.js';
 import { createWebAds } from './webads.js';
@@ -24,7 +24,9 @@ let started = false, finalized = false, rewardedThisRun = false, doubled = false
 let busy = false, adHold = false, hidden = false;
 let bestAtStart = 0, gamesSinceAd = 0, lastAdAt = Date.now();
 let lockLeft = 0, countLeft = 0, dieLeft = 0, acc = 0, last = 0;
-let dragId = null, lastX = 0;
+let dragId = null, lastX = 0, originX = 0, originY = 0, tooBigAt = -9;
+const STICK = 55;                 // finger travel (px) for full speed
+const held = new Set();           // arrow keys that are down
 
 let view = null;
 try { view = createView($('#game')); } catch { document.body.classList.add('no3d'); }
@@ -51,8 +53,16 @@ function show(name) {
   document.body.dataset.screen = name;
   lockLeft = name === 'over' || name === 'revive' ? 0.7 : 0;   // stops frantic taps hitting ad buttons
   $$('[data-lock]').forEach((b) => { b.disabled = lockLeft > 0; });
+  if (name !== 'playing') releaseStick();
+  if (name === 'revive') $('#watch').textContent = save.mode === 'munch' ? '\u25B6 Watch ad: +20 seconds' : '\u25B6 Watch ad to continue';
   updateBanner();
   refresh();
+}
+
+function releaseStick() {
+  held.clear();
+  $('#stick').hidden = true;
+  mode().stick?.(game, 0, 0);
 }
 
 function refresh() {
@@ -60,7 +70,7 @@ function refresh() {
   $$('[data-gems]').forEach((e) => { e.textContent = save.gems; });
   $('[data-stat=hop]').textContent = `Best ${save.bestHop}`;
   $('[data-stat=rush]').textContent = `Best ${save.bestRush}`;
-  $('[data-stat=crowd]').textContent = `Level ${save.level}`;
+  $('[data-stat=munch]').textContent = `Level ${save.level}`;
   $$('.mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === save.mode)));
   const gift = giftFor(save);
   $('#gift').style.visibility = gift.available ? 'visible' : 'hidden';
@@ -101,6 +111,7 @@ function buzz(strong) {
 function fresh() {
   game = mode().create(save);
   view?.clear();
+  tooBigAt = -9;
   $('#pop').replaceChildren();
 }
 
@@ -110,7 +121,7 @@ function newRun() {
   started = finalized = rewardedThisRun = doubled = false;
   bestAtStart = bestFor(save.mode);
   acc = 0;
-  $('#readyText').textContent = save.mode === 'crowd' ? `Level ${game.level}: tap to start` : 'Tap to start';
+  $('#readyText').textContent = save.mode === 'munch' ? `Level ${game.level}: tap to start` : 'Tap to start';
   $('#readyHint').textContent = mode().hint;
   show('ready');
 }
@@ -128,18 +139,18 @@ function bankRun() {
   save.games += 1;
   gamesSinceAd += 1;
   save.gems += game.gems;
-  const isBest = save.mode !== 'crowd' && game.score > bestAtStart;
+  const isBest = save.mode !== 'munch' && game.score > bestAtStart;
   record();
   return isBest;
 }
 
 function finishRun() {
   const isBest = bankRun();
-  const crowd = save.mode === 'crowd';
-  $('#overTitle').textContent = crowd ? (game.won ? `Level ${game.level} complete!` : 'So close!') : isBest ? 'New best!' : 'Game over';
-  $('#overScore').textContent = crowd ? (game.won ? `\u2605 ${game.count}` : `${Math.round(progress(game) * 100)}%`) : game.score;
-  $('#overSub').textContent = crowd ? (game.won ? `Next: level ${save.level}` : 'Try the level again') : `Best ${bestFor(save.mode)}`;
-  $('#again').textContent = crowd && game.won ? 'Next level' : 'Play again';
+  const munch = save.mode === 'munch';
+  $('#overTitle').textContent = munch ? (game.won ? `Level ${game.level} complete!` : 'Time\u2019s up!') : isBest ? 'New best!' : 'Game over';
+  $('#overScore').textContent = munch ? (game.won ? `\u2605 ${Math.floor(game.left)}s` : `${Math.round(progress(game) * 100)}%`) : game.score;
+  $('#overSub').textContent = munch ? (game.won ? 'time to spare' : 'Try the level again') : `Best ${bestFor(save.mode)}`;
+  $('#again').textContent = munch && game.won ? 'Next level' : 'Play again';
   $('#runGems').textContent = `+${game.gems}`;
   if (isBest) { audio.best(); view?.confetti(); }
   show('over');
@@ -245,19 +256,27 @@ function drain() {
     else if (e.type === 'close') { audio.close(); view?.punch(); pop('CLOSE! +3'); }
     else if (e.type === 'gem') { audio.gem(); view?.burst(0x3ff0ff, 5, 3); }
     else if (e.type === 'heart') { audio.good(); pop('+1 \u2665', 'good'); }
-    else if (e.type === 'gate') {
-      const text = `${e.diff >= 0 ? '+' : '\u2212'}${Math.abs(e.diff)}`;
-      if (e.good) { audio.good(); view?.punch(); view?.burst([0xffffff, 0x3ff0ff], 20, 5); pop(text, 'good'); }
-      else { audio.hit(); buzz(true); view?.shake(); pop(text, 'bad'); }
-    } else if (e.type === 'hit') {
+    else if (e.type === 'eat') { audio.chomp(e.tier, game.combo); if (e.tier) view?.burst([0xff8fc2, 0xffd23f, 0x8cff66, 0x3ff0ff], 3 + e.tier * 2, 3); if (e.tier > 2) buzz(false); }
+    else if (e.type === 'combo') pop(`x${e.n}!`);
+    else if (e.type === 'grow') { audio.good(); view?.punch(); pop('BIGGER!', 'good'); }
+    else if (e.type === 'ready') { audio.best(); buzz(true); pop('CAKE TIME!', 'good'); }
+    else if (e.type === 'bump') {
+      if (e.cake) pop('Grow more first!', 'small');
+      else if (game.t - tooBigAt > 6) { tooBigAt = game.t; pop('Too big!', 'small'); }
+    } else if (e.type === 'bonk') { audio.spring(); buzz(true); view?.shake(); pop('BONK!', 'good'); }
+    else if (e.type === 'magnet') { audio.spring(); pop('MAGNET!', 'good'); }
+    else if (e.type === 'tick') audio.tick();
+    else if (e.type === 'hit') {
       audio.hit(); buzz(true); view?.shake(); view?.burst(0xff2f62, 16, 5);
-      pop(e.diff ? `\u2212${-e.diff}` : save.mode === 'hop' ? 'Saved!' : 'Ouch!', 'bad');
-    } else if (e.type === 'fight') { pop('FIGHT!'); view?.punch(); }
+      pop(save.mode === 'hop' ? 'Saved!' : 'Ouch!', 'bad');
+    }
     else if (e.type === 'win') {
-      audio.best(); view?.confetti(); pop('YOU WIN!', 'good'); record();
+      audio.best(); view?.confetti(); pop(save.mode === 'munch' ? 'YUM!' : 'YOU WIN!', 'good'); record();
       dieLeft = 1.6; show('dying');
     } else if (e.type === 'die') {
-      audio.die(); buzz(true); view?.shake(); view?.burst(SKINS[save.skin].color, 60, 7); record();
+      audio.die(); buzz(true); record();
+      if (save.mode === 'munch') pop('TIME!', 'bad');
+      else { view?.shake(); view?.burst(SKINS[save.skin].color, 60, 7); }
       dieLeft = 0.9; show('dying');
     }
   }
@@ -266,26 +285,33 @@ function drain() {
 // ---------- HUD ----------
 const hud = { score: '', hearts: '', bar: -1, sky: '' };
 function drawHud() {
-  const crowd = save.mode === 'crowd';
+  const munch = save.mode === 'munch';
   // the sky changes the higher you climb
   const high = save.mode === 'hop' && screen !== 'home' && screen !== 'skins' ? game.score : 0;
   const sky = high >= 140 ? 'night' : high >= 60 ? 'sunset' : 'day';
   if (sky !== hud.sky) { hud.sky = sky; document.body.dataset.sky = sky; }
-  const score = crowd ? `Level ${game.level}` : String(game.score);
+  const score = munch ? `Level ${game.level}` : String(game.score);
   if (score !== hud.score) { hud.score = score; $('#score').textContent = score; }
-  const hearts = crowd ? '' : '\u2665'.repeat(Math.max(0, game.hearts)) + '\u2661'.repeat(Math.max(0, 3 - game.hearts));
-  if (hearts !== hud.hearts) { hud.hearts = hearts; $('#hearts').textContent = hearts; }
-  if (crowd) {
+  const hearts = munch ? `${Math.ceil(game.left)}s`
+    : '\u2665'.repeat(Math.max(0, game.hearts)) + '\u2661'.repeat(Math.max(0, 3 - game.hearts));
+  if (hearts !== hud.hearts) {
+    hud.hearts = hearts;
+    $('#hearts').textContent = hearts;
+    $('#hearts').classList.toggle('hurry', munch && game.left <= 10);
+  }
+  const bubble = $('#bubble');
+  bubble.hidden = !(munch && view && game.full && !game.won && (screen === 'ready' || screen === 'playing' || screen === 'paused'));
+  if (munch) {
     const bar = Math.round(progress(game) * 100);
     if (bar !== hud.bar) { hud.bar = bar; $('#progress i').style.width = `${bar}%`; }
-    const bubble = $('#bubble');
-    bubble.hidden = !view || game.count <= 0 || !(screen === 'ready' || screen === 'playing' || screen === 'paused' || screen === 'dying');
-    if (!bubble.hidden) {
-      const p = view.project(game.fighting ? -0.3 : 1.5);   // clear of the boss's face
-      bubble.textContent = game.count;
-      bubble.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
-    }
-  } else $('#bubble').hidden = true;
+  }
+  if (!bubble.hidden) {               // points the way to the cake, even when it is off screen
+    const p = view.projectAt(CAKE.x, 4.6, CAKE.z);
+    const half = bubble.offsetWidth / 2 + 8;
+    const x = Math.max(half, Math.min(window.innerWidth - half, p.x));
+    const y = Math.max(200, Math.min(window.innerHeight - 120, p.y));
+    bubble.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+  }
 }
 
 // ---------- main loop ----------
@@ -334,27 +360,65 @@ function press(x) {
 }
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  dragId = e.pointerId; lastX = e.clientX;
+  dragId = e.pointerId; lastX = originX = e.clientX; originY = e.clientY;
   canvas.setPointerCapture?.(e.pointerId);
   press(e.clientX / window.innerWidth);
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerId !== dragId) return;
-  if (screen === 'playing') mode().drag?.(game, (e.clientX - lastX) / window.innerWidth);
+  if (screen === 'playing') {
+    mode().drag?.(game, (e.clientX - lastX) / window.innerWidth);
+    if (mode().stick) steerStick(e.clientX, e.clientY);
+  }
   lastX = e.clientX;
 });
-for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => { if (e.pointerId === dragId) dragId = null; });
+for (const type of ['pointerup', 'pointercancel']) {
+  canvas.addEventListener(type, (e) => {
+    if (e.pointerId !== dragId) return;
+    dragId = null;
+    releaseStick();
+  });
+}
+
+// a joystick that appears wherever the finger lands and follows it
+function steerStick(px, py) {
+  let dx = px - originX, dy = py - originY;
+  const len = Math.hypot(dx, dy);
+  if (len > STICK) {
+    originX += (dx / len) * (len - STICK); originY += (dy / len) * (len - STICK);
+    dx = px - originX; dy = py - originY;
+  }
+  mode().stick(game, dx / STICK, dy / STICK);
+  const stick = $('#stick');
+  stick.hidden = false;
+  stick.style.transform = `translate(${originX}px, ${originY}px)`;
+  stick.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+function steerKeys() {
+  let x = 0, y = 0;
+  for (const code of held) { x += ARROWS[code][0]; y += ARROWS[code][1]; }
+  mode().stick?.(game, x, y);
+}
 window.addEventListener('keydown', (e) => {
   const playable = screen === 'ready' || screen === 'playing';
   if (e.code === 'Escape' && !e.repeat) back();
   if (!playable) return;
   if (e.code === 'Space' && !e.repeat) { e.preventDefault(); press(0.75); }
-  if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+  if (!ARROWS[e.code]) return;
+  e.preventDefault();
+  if (mode().stick) {
+    if (screen === 'ready') press(0.5);
+    held.add(e.code);
+    steerKeys();
+  } else if (ARROWS[e.code][0]) {
     const right = e.code === 'ArrowRight';
     if (mode().drag && screen === 'playing') mode().drag(game, right ? 0.06 : -0.06);
     else if (!e.repeat) press(right ? 0.75 : 0.25);
   }
 });
+window.addEventListener('keyup', (e) => { if (held.delete(e.code)) steerKeys(); });
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const click = (sel, fn) => $$(sel).forEach((el) => el.addEventListener('click', () => { audio.unlock(); el.blur(); fn(el); }));
@@ -413,7 +477,6 @@ if (native) {
   App.addListener('appStateChange', ({ isActive }) => setHidden(!isActive));
 }
 
-document.fonts?.load('700 100px Fredoka').catch(() => {});   // gate numbers are drawn on canvas
 resize();
 show('home');
 requestAnimationFrame(frame);

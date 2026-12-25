@@ -1,19 +1,18 @@
 // All 3D drawing (three.js). Reads game state, never changes it.
 import * as THREE from 'three';
-import { obstacleX, START } from './crowd.js';
+import { CAKE, HALF, TIERS, sizeFor, canEat, progress } from './munch.js';
 import { padX } from './hop.js';
-import { toon, flat, ink, model, place, block, ball } from './gfx/kit.js';
-import { makeHero, animateHero, crowdModel } from './gfx/characters.js';
+import { toon, flat, ink, model, place, block } from './gfx/kit.js';
+import { makeHero, animateHero, HERO_COUNT } from './gfx/characters.js';
 import * as P from './gfx/props.js';
 
 const PI = Math.PI;
-const MEN = 60;                                  // followers actually drawn
 const PAD_Z = -0.3;
 const wrap = (v, len) => ((v % len) + len) % len;
 const hash = (n) => { const s = Math.sin(n * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const range = (n) => Array.from({ length: n }, (_, i) => i);
-const FOV = { menu: 34, hop: 40, rush: 50, crowd: 50 };
+const FOV = { menu: 34, hop: 40, rush: 50, munch: 40 };
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -31,9 +30,7 @@ export function createView(canvas) {
 
   const cloudMat = toon(0xffffff, { vertexColors: true, emissive: 0x8094cc, emissiveIntensity: 0.5 });
   const gemMat = toon(0xffffff, { vertexColors: true, emissive: 0x0d5f6c });
-  const crowdMat = toon(0xffffff, { vertexColors: true });
-  const bossMat = toon(0xffffff, { vertexColors: true });
-  const flashMat = toon(0xffffff, { vertexColors: true, emissive: 0x99667a });
+  const foodMat = toon(0xffffff, { vertexColors: true });
   const blobMat = flat(0x1d0c3d, { transparent: true, opacity: 0.25, depthWrite: false });
   const disc = new THREE.CircleGeometry(1, 20).rotateX(-PI / 2);
 
@@ -132,8 +129,8 @@ export function createView(canvas) {
     put(menu, 'balloonA', () => P.balloon('#ff5c8a', '#ffd23f'), { cast: false }),
     put(menu, 'balloonB', () => P.balloon('#4cc9f0', '#ffffff'), { cast: false }),
   ];
-  const decor = { hop: new THREE.Group(), rush: new THREE.Group(), crowd: new THREE.Group() };
-  menu.add(decor.hop, decor.rush, decor.crowd);
+  const decor = { hop: new THREE.Group(), rush: new THREE.Group(), munch: new THREE.Group() };
+  menu.add(decor.hop, decor.rush, decor.munch);
   for (const [x, z, s] of [[-1.65, 0.75, 0.55], [1.7, 0.35, 0.42]]) {
     const m = put(decor.hop, 'pad-spring-menu', () => P.pad('spring', 1.7));
     m.position.set(x, 1.05 * s, z); m.scale.setScalar(s);
@@ -143,7 +140,12 @@ export function createView(canvas) {
   menuCar.position.set(1.68, 0, 0.3); menuCar.scale.setScalar(0.6); menuCar.rotation.y = -0.55;
   const menuBarrier = put(decor.rush, 'barrier', P.barrier);
   menuBarrier.position.set(-1.7, 0, 0.55); menuBarrier.scale.setScalar(0.55); menuBarrier.rotation.y = 0.4;
-  const menuFans = [];
+  const menuSnacks = [['donut', P.donut, -1.55, 0.7, 1.1], ['cupcake', P.cupcake, 1.6, 0.55, 0.85], ['cake', P.cake, 1.45, -0.95, 0.36],
+    ['cherry', P.cherry, -0.95, 1.25, 1], ['melon', P.melon, -1.75, -0.4, 0.5]].map(([key, make, x, z, s]) => {
+    const m = put(decor.munch, key, make, { at: [x, 0.04, z] });
+    m.scale.setScalar(s);
+    return m;
+  });
 
   function drawMenu(mode, skin) {
     const me = hero(menu, skin);
@@ -156,17 +158,7 @@ export function createView(canvas) {
     const land = cycle >= 4.3 && cycle < 4.5 ? Math.sin(((cycle - 4.3) / 0.2) * PI) * 0.2 : 0;
     animateHero(me, clock, { air: jump, wave: cycle > 0.8 && cycle < 2.4 ? 1 : 0, squash: 1 + Math.sin(clock * 3) * 0.025 - land });
     for (const key of Object.keys(decor)) decor[key].visible = key === mode;
-    if (mode === 'crowd' && menuFans.skin !== skin) {
-      menuFans.forEach((f) => decor.crowd.remove(f));
-      menuFans.length = 0;
-      menuFans.skin = skin;
-      for (const [x, z] of [[-1.55, 0.5], [1.55, 0.6], [-0.95, -0.75], [1.0, -0.8], [-1.9, -0.45]]) {
-        const fan = put(decor.crowd, `crowd${skin}`, () => crowdModel(skin), { at: [x, 0, z] });
-        fan.scale.setScalar(0.65);
-        menuFans.push(fan);
-      }
-    }
-    menuFans.forEach((f, i) => { f.position.y = Math.abs(Math.sin(clock * 5 + i * 1.9)) * 0.18; f.rotation.y = -f.position.x * 0.2; });
+    menuSnacks.forEach((m, i) => { if (i !== 2) m.rotation.y = Math.sin(clock * 1.3 + i) * 0.5; });
     menuGem.position.set(-1.55, 1.6 + Math.sin(clock * 2) * 0.12, 0.7);
     menuGem.rotation.y = clock * 2;
     menuClouds.forEach((c, i) => {
@@ -372,180 +364,149 @@ export function createView(canvas) {
     player.copy(me.root.position);
   }
 
-  // ---------- crowd ----------
-  const crowd = makeScene({ fog: 0xffd8c4, shadow: 13 });
-  const crowdSea = sea(crowd, 0x4ac8ee, -2.6);
-  const crowdSides = sides(crowd, ['tree', 'hut', 'tree', 'house', 'palm'], -2);
-  const planks = put(crowd, 'planks', () => model(range(68).map((i) => block(6.8, 0.42, 1.93, 0.08, i % 2 ? '#e9ad66' : '#d5924c', { at: [0, -0.21, -i * 2] }, 1)), 0.035), { cast: false, receive: true });
-  const rails = put(crowd, 'rails', () => model(range(33).flatMap((i) => [-1, 1].flatMap((k) => [
-    block(0.28, 1.0, 0.28, 0.09, '#9a5f34', { at: [k * 3.5, 0.35, -i * 4] }, 1),
-    ball(0.2, '#ffd23f', { at: [k * 3.5, 0.95, -i * 4] }, 10),
-    block(0.12, 0.12, 4, 0.05, '#f7e2b5', { at: [k * 3.5, 0.62, -i * 4 - 2] }, 1),
-  ])), 0.04), { cast: false });
-  const fort = put(crowd, 'castle', P.castle, { cast: false });
-  const crowdPool = pools(crowd);
-  const lead = blob(crowd, 0.6);
-
-  let army = null;
-  function followers(skin) {
-    if (army && army.skin === skin) return army;
-    if (army) { crowd.remove(army.body, army.line, army.shade); army.body.dispose(); army.line.dispose(); army.shade.dispose(); }
-    const m = get(`crowd${skin}`, () => crowdModel(skin));
-    const body = new THREE.InstancedMesh(m.geo, crowdMat, MEN);
-    const outline = new THREE.InstancedMesh(m.hull, ink(m.outline), MEN);
-    outline.instanceMatrix = body.instanceMatrix;
-    const shade = new THREE.InstancedMesh(disc, blobMat, MEN);
-    body.frustumCulled = outline.frustumCulled = shade.frustumCulled = false;
-    for (let i = 0; i < MEN; i++) body.setColorAt(i, tint.setScalar(0.82 + hash(i) * 0.3));
-    crowd.add(body, outline, shade);
-    army = { skin, body, line: outline, shade };
-    return army;
-  }
-
-  function label(text, fill, stroke, wpx = 256, hpx = 160, size = 112) {
-    const c = document.createElement('canvas');
-    c.width = wpx; c.height = hpx;
-    const x = c.getContext('2d');
-    x.font = `700 ${size}px Fredoka, system-ui, Roboto, sans-serif`;
-    x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.lineWidth = 18; x.strokeStyle = stroke; x.lineJoin = 'round';
-    x.strokeText(text, wpx / 2, hpx / 2 + 6);
-    x.fillStyle = fill; x.fillText(text, wpx / 2, hpx / 2 + 6);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }
-
-  const panel = new THREE.BoxGeometry(2.96, 1.95, 0.1), face = new THREE.PlaneGeometry(2.9, 1.81);
-  const goodMat = flat(0x23b8ff, { transparent: true, opacity: 0.66 });
-  const badMat = flat(0xff3f63, { transparent: true, opacity: 0.66 });
-  let level = null, built = [], disposables = [];
-
-  function buildLevel(g) {
-    built.forEach((o) => crowd.remove(o.node));
-    disposables.forEach((d) => d.dispose());
-    built = []; disposables = [];
-    level = g;
-    for (const gate of g.gates) {
-      const node = new THREE.Group();
-      put(node, 'gate', P.gatePosts);
-      for (const [side, x] of [[gate.left, -1.65], [gate.right, 1.65]]) {
-        const good = side.op === '+' || side.op === 'x';
-        const glass = new THREE.Mesh(panel, good ? goodMat : badMat);
-        glass.position.set(x, 1.25, 0);
-        const sign = { '+': '+', '-': '\u2212', x: '\u00d7', '/': '\u00f7' }[side.op];
-        const tex = label(sign + side.val, '#ffffff', good ? '#0a5a9e' : '#96102c');
-        const mat = flat(0xffffff, { map: tex, transparent: true, depthWrite: false });
-        disposables.push(mat, tex);
-        const text = new THREE.Mesh(face, mat);
-        text.position.set(x, 1.25, 0.08);
-        node.add(glass, text);
-      }
-      crowd.add(node);
-      built.push({ node, z: gate.z, gate });
-    }
-    for (const o of g.obstacles) {
-      const node = new THREE.Group();
-      const spin = put(node, 'roller', P.roller);
-      spin.position.y = 0.66;
-      blob(node, 1).position.y = 0.02;
-      crowd.add(node);
-      built.push({ node, z: o.z, ob: o, spin });
-    }
-  }
-
-  const boss = new THREE.Group();
-  crowd.add(boss);
-  const bossMesh = put(boss, 'boss', P.bossBody, { mat: bossMat });
-  const arms = [-1, 1].map((k) => {
-    const arm = put(boss, 'arm', P.bossArm);
-    arm.position.set(k * 1.35, 1.75, 0.2);
-    arm.scale.x = k;
-    return arm;
+  // ---------- munch ----------
+  const munch = makeScene({ shadow: 13 });
+  put(munch, 'meadow-island', P.meadowIsland, { receive: true });
+  put(munch, 'meadow-top', P.meadowTop, { cast: false, receive: true });
+  const lowClouds = range(12).map((i) => {
+    const c = put(munch, 'cloud', P.cloud, { mat: cloudMat, cast: false });
+    const a = (i / 12) * PI * 2;
+    c.position.set(Math.cos(a) * (16 + hash(i) * 6), -7 - hash(i + 4) * 6, Math.sin(a) * (16 + hash(i + 8) * 6));
+    c.scale.setScalar(1.8 + hash(i + 2) * 1.6);
+    return c;
   });
-  blob(boss, 1.9).position.y = 0.03;
-  const hpMat = new THREE.SpriteMaterial({ transparent: true, depthTest: false });
-  const hpSprite = new THREE.Sprite(hpMat);
-  hpSprite.scale.set(2.8, 1.4, 1);
-  hpSprite.position.y = 4.75;
-  boss.add(hpSprite);
-  let hpShown = -1, hpAt = 0, hitAt = -9;
+  const food = [P.cherry, P.donut, P.cupcake, P.icecream, P.melon].map((make, tier) => {
+    const m = get(`food${tier}`, make);
+    const size = TIERS[tier].count + 24;
+    const body = new THREE.InstancedMesh(m.geo, foodMat, size);
+    const rim = new THREE.InstancedMesh(m.hull, ink(m.outline), size);
+    rim.instanceMatrix = body.instanceMatrix;
+    body.castShadow = true;
+    body.frustumCulled = rim.frustumCulled = false;
+    for (let i = 0; i < size; i++) body.setColorAt(i, tint.setScalar(1));
+    munch.add(body, rim);
+    return { body, rim, size, used: 0 };
+  });
+  const open = new THREE.Color(1, 1, 1), locked = new THREE.Color(0.5, 0.5, 0.82);
+  function snack(tier, x, y, z, turn, scale, color) {
+    const f = food[tier];
+    if (f.used >= f.size) return;
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, turn, 0);
+    dummy.scale.setScalar(scale);
+    dummy.updateMatrix();
+    f.body.setMatrixAt(f.used, dummy.matrix);
+    f.body.setColorAt(f.used, color);
+    f.used += 1;
+  }
+  const bigCake = put(munch, 'cake', P.cake, { at: [CAKE.x, 0, CAKE.z], receive: true });
+  const pointer = put(munch, 'arrow', P.arrow, { cast: false });
+  const hoop = new THREE.RingGeometry(0.86, 1.1, 32).rotateX(-PI / 2);
+  const hoopMat = (color) => flat(color, { transparent: true, opacity: 0.9, depthWrite: false });
+  const HOOPS = { you: hoopMat(0xffd23f), bigger: hoopMat(0xff3454), even: hoopMat(0xffffff), smaller: hoopMat(0x2fe36a), magnet: flat(0x3ff0ff, { transparent: true, opacity: 0.45, depthWrite: false }) };
+  const makeHoop = () => { const m = new THREE.Mesh(hoop, HOOPS.even); munch.add(m); return m; };
+  const myHoop = makeHoop(), magnetHoop = makeHoop(), rivalHoops = range(3).map(makeHoop);
+  const munchPool = pools(munch);
+  const lead = blob(munch, 0.6);
+  const rivals = new Map();
+  const rivalHero = (skin) => {
+    let r = rivals.get(skin);
+    if (!r) { r = makeHero(skin); munch.add(r.root); rivals.set(skin, r); }
+    return r;
+  };
+  const camAt = new THREE.Vector3();
+  let munchGame = null, wonAt = -9, face = 0;
 
-  function drawCrowd(g, screen, skin) {
-    if (g !== level) { buildLevel(g); hpShown = -1; }
-    const dist = g.z;
-    const x = g.x;
-    crowdSea(dist);
-    crowdSides(dist);
-    planks.position.z = 12 + wrap(dist, 4);
-    rails.position.z = 12 + wrap(dist, 4);
-    const gone = screen === 'revive' || screen === 'over';
-    const total = (gone && g.dead) || (screen === 'dying' && g.dead) ? 0 : g.count;
-    const n = Math.min(MEN, Math.max(0, total - 1));
-    const fight = g.fighting ? 1 : 0;
-    const moving = screen === 'playing' ? 1 : 0;
-    const troop = followers(skin);
-    const depth = 0.3 * Math.sqrt(n);
-    for (let i = 0; i < n; i++) {
-      const r = 0.34 * Math.sqrt(i + 1.4), a = i * 2.39996;
-      const px = clamp(x + Math.cos(a) * r, -3.1, 3.1);
-      const pz = 0.45 + Math.sin(a) * r * 0.9 - fight * (1.3 + Math.abs(Math.sin(clock * 9 + i)) * 0.5);
-      const bob = Math.abs(Math.sin(clock * 11 + i * 1.7)) * 0.17 * (moving || fight);
-      dummy.position.set(px, bob, pz);
-      dummy.rotation.set(0, PI + Math.sin(i * 7) * 0.22, Math.sin(clock * 11 + i) * 0.09 * moving);
-      dummy.scale.setScalar(0.5);
-      dummy.updateMatrix();
-      troop.body.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(px, 0.02, pz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.setScalar(0.3);
-      dummy.updateMatrix();
-      troop.shade.setMatrixAt(i, dummy.matrix);
-    }
-    troop.body.count = troop.line.count = troop.shade.count = n;
-    troop.body.instanceMatrix.needsUpdate = troop.shade.instanceMatrix.needsUpdate = true;
-
-    const me = hero(crowd, skin);
-    const lz = 0.45 - depth - 0.45 - fight * 1.5;
-    me.root.visible = total > 0;
-    me.root.position.set(x, moving ? Math.abs(Math.sin(clock * 12)) * 0.16 : 0, lz);
-    me.root.scale.setScalar(0.85);
-    me.root.rotation.set(0, PI - clamp((g.tx - x) * 0.4, -0.5, 0.5), 0);
-    animateHero(me, clock, { run: moving || fight, squash: 1 });
-    lead.position.set(x, 0.03, lz);
-    lead.visible = total > 0 && low;
-
-    for (const b of built) {
-      const z = -(b.z - g.z);
-      b.node.position.z = z;
-      b.node.visible = z < 5 && z > -75 && !(b.gate && b.gate.done);
-      if (b.ob) { b.node.position.x = obstacleX(b.ob, g.t); b.spin.rotation.x = clock * 6; }
-    }
-    crowdPool.begin();
+  function drawMunch(g, screen, skin, dt) {
+    if (g !== munchGame) { munchGame = g; wonAt = -9; face = 0; camAt.set(clamp(g.x, -6.5, 6.5), 0, clamp(g.z - 0.8, -7, 7)); }
+    const playing = screen === 'playing';
+    const r = sizeFor(g.mass, g.goal);
+    for (const f of food) f.used = 0;
     for (const it of g.items) {
-      const m = pooled(crowdPool, 'gem', P.gem, { mat: gemMat, cast: false });
-      m.position.set(it.x, 0.65, -(it.z - g.z));
-      m.rotation.y = clock * 3 + it.z;
+      const edible = canEat(g.mass, it.tier, g.goal);
+      const born = it.born ? clamp((g.t - it.born) / 0.3, 0, 1) : 1;
+      const bob = edible ? Math.abs(Math.sin(clock * 3 + it.x * 1.3 + it.z)) * 0.1 : 0;
+      snack(it.tier, it.x, bob, it.z, it.x * 7 + it.z * 3, born, edible ? open : locked);
     }
-    crowdPool.end();
+    for (const e of g.eaten) {                       // swallowed snacks fly into your mouth
+      const k = clamp((g.t - e.at) / 0.22, 0, 1);
+      snack(e.tier, e.x + (g.x - e.x) * k, Math.sin(k * PI) * r * 0.8 + k * r * 0.6, e.z + (g.z - e.z) * k, k * 6, 1 - k * 0.85, open);
+    }
+    for (const f of food) {
+      f.body.count = f.rim.count = f.used;
+      f.body.instanceMatrix.needsUpdate = f.body.instanceColor.needsUpdate = true;
+    }
 
-    boss.visible = g.boss.hp > 0 && g.boss.z - g.z < 72;
-    boss.position.set(fight ? Math.sin(clock * 31) * 0.08 : 0, Math.abs(Math.sin(clock * 3)) * 0.12, -(g.boss.z - g.z) - 0.8);
-    boss.scale.setScalar(0.9 + 0.45 * (g.boss.hp / g.boss.start));
-    arms.forEach((arm, i) => { arm.rotation.z = (i ? 1 : -1) * Math.sin(clock * (fight ? 15 : 2.5) + (fight ? i * 2 : 0)) * (fight ? 0.75 : 0.16); });
-    if (g.boss.hp !== hpShown && boss.visible && (!g.fighting || clock - hpAt > 0.1)) {
-      if (hpShown > g.boss.hp) hitAt = clock;
-      hpShown = g.boss.hp;
-      hpAt = clock;
-      hpMat.map?.dispose();
-      hpMat.map = label(String(hpShown), '#ffffff', '#3b0752', 256, 128, 96);
-      hpMat.needsUpdate = true;
+    munchPool.begin();
+    for (const p of g.gemsAt) {
+      const m = munchPool.get('gem', () => place(get('gem', P.gem), null, { mat: gemMat, cast: false }));
+      m.position.set(p.x, 0.65 + Math.sin(clock * 3 + p.x) * 0.1, p.z);
+      m.rotation.y = clock * 3 + p.x;
     }
-    bossMesh.material = clock - hitAt < 0.05 ? flashMat : bossMat;
-    fort.position.set(0, -0.3, -(g.boss.z - g.z) - 11);
-    fort.visible = g.boss.z - g.z < 85;
-    crowd.userData.aim(0, 0, -9);
-    player.set(x, 0.4, lz + depth * 0.5);
+    if (g.magnetAt) {
+      const m = pooled(munchPool, 'magnet', P.magnet);
+      m.position.set(g.magnetAt.x, Math.abs(Math.sin(clock * 4)) * 0.3, g.magnetAt.z);
+      m.rotation.y = clock * 2;
+      m.scale.setScalar(1.3);
+    }
+    munchPool.end();
+
+    if (g.won && wonAt < 0) wonAt = clock;
+    const ready = g.full && !g.won;
+    bigCake.scale.setScalar(g.won ? Math.max(0.001, 1 - (clock - wonAt) / 0.45) : ready ? 1 + Math.sin(clock * 6) * 0.04 : 1);
+    pointer.visible = ready;
+    pointer.position.set(CAKE.x, 3.7 + Math.abs(Math.sin(clock * 5)) * 0.5, CAKE.z);
+    pointer.rotation.y = clock * 2;
+    if (ready && playing && Math.random() < dt * 8) burst(player.set(CAKE.x + (Math.random() - 0.5) * 3, 2.5, CAKE.z + (Math.random() - 0.5) * 3), ['#ffd23f', '#ffffff'], 3, 2);
+
+    const me = hero(munch, skin);
+    const speed = Math.hypot(g.vx, g.vz);
+    face += (clamp(g.vx / 5, -1, 1) * 1.35 - face) * Math.min(1, dt * 12);
+    const since = g.t - g.comboAt;
+    const chomp = playing && since < 0.16 ? 1 - Math.sin((since / 0.16) * PI) * 0.18 : 1;
+    const running = playing && speed > 0.6 ? 1 : 0;
+    const party = g.won ? 1 : 0;
+    const lift = party ? Math.abs(Math.sin(clock * 7)) * 0.9 : running * Math.abs(Math.sin(clock * 13)) * 0.1 * r;
+    me.root.visible = !(g.invuln > 0 && Math.floor(g.invuln * 10) % 2 === 0);
+    me.root.position.set(g.x, lift, g.z);
+    me.root.scale.setScalar(r / 0.62);
+    me.root.rotation.set(0, party ? Math.sin(clock * 4) * 0.6 : face, 0);
+    animateHero(me, clock, { run: running, wave: party, squash: chomp });
+    myHoop.material = HOOPS.you;
+    myHoop.position.set(g.x, 0.05, g.z);
+    myHoop.scale.set(r * 1.05, 1, r * 1.05);
+    magnetHoop.visible = g.magnet > 0;
+    const pull = (r + 3.2) * (1 - ((clock * 1.4) % 1) * 0.6);
+    magnetHoop.material = HOOPS.magnet;
+    magnetHoop.position.set(g.x, 0.06, g.z);
+    magnetHoop.scale.set(pull, 1, pull);
+    lead.position.set(g.x, 0.04, g.z);
+    lead.scale.set(r, 1, r);
+    lead.visible = low;
+
+    for (const h2 of rivals.values()) h2.root.visible = false;
+    rivalHoops.forEach((m, i) => { m.visible = i < g.rivals.length; });
+    g.rivals.forEach((o, i) => {
+      const h2 = rivalHero((skin + [1, 3, 4][i]) % HERO_COUNT);
+      const size = sizeFor(o.mass, g.goal);
+      const going = Math.hypot(o.vx, o.vz) > 0.4 && playing ? 1 : 0;
+      h2.root.visible = true;
+      h2.root.position.set(o.x, o.stun > 0 ? Math.abs(Math.sin(clock * 9)) * 0.5 : 0, o.z);
+      h2.root.scale.setScalar(size / 0.62);
+      h2.root.rotation.set(0, o.stun > 0 ? clock * 14 : clamp(o.vx / 2.5, -1, 1) * 1.3, 0);
+      animateHero(h2, clock + i, { run: o.stun > 0 ? 0 : going });
+      const hoopNode = rivalHoops[i];
+      hoopNode.material = size > r * 1.1 ? HOOPS.bigger : r > size * 1.1 ? HOOPS.smaller : HOOPS.even;
+      hoopNode.position.set(o.x, 0.045, o.z);
+      hoopNode.scale.set(size * 1.05, 1, size * 1.05);
+    });
+
+    lowClouds.forEach((c, i) => { c.rotation.y = Math.sin(clock * 0.2 + i) * 0.1; });
+    const k = Math.min(1, dt * 6);
+    camAt.x += (clamp(g.x, -HALF + 3.5, HALF - 3.5) - camAt.x) * k;
+    camAt.z += (clamp(g.z - 0.8, -HALF + 3, HALF - 3) - camAt.z) * k;
+    munch.userData.aim(camAt.x, 0, camAt.z);
+    player.set(g.x, r, g.z);
   }
 
   // ---------- camera and frame ----------
@@ -555,17 +516,22 @@ export function createView(canvas) {
     camera.updateProjectionMatrix();
     const tanV = Math.tan((camera.fov * PI) / 360), tanH = tanV * camera.aspect;
     if (view === 'menu') {
-      const d = Math.max(2.75 / tanH, 4.3 / tanV);
+      // short (16:9) screens stand further back, so the menu buttons do not cover the character
+      const d = Math.max(2.75 / tanH, 4.3 / tanV) * (camera.aspect > 0.52 ? 1.22 : 1);
       look.set(0, 1.0, 0);
       camera.position.set(0, 1.0 + d * 0.22, d);
     } else if (view === 'hop') {
       const d = Math.max(3.65 / tanH, 8 / tanV);
       look.set(0, g.cam + 1, 0);
       camera.position.set(0, g.cam + 1 + d * 0.2, d);
-    } else {
+    } else if (view === 'rush') {
       const k = Math.max(1, (3.7 / tanH + 5.5) / 14.2);
       look.set(0, 0.6, -6);
-      camera.position.set(0, 0.6 + (view === 'rush' ? 4.8 : 6.8) * k, -6 + (view === 'rush' ? 12.4 : 13.2) * k);
+      camera.position.set(0, 0.6 + 4.8 * k, -6 + 12.4 * k);
+    } else {                                   // looks down on the park and backs off as you grow
+      const d = Math.max(5.6 / tanH, 9 / tanV) * (1 + 0.4 * progress(g));
+      look.copy(camAt);
+      camera.position.set(camAt.x, d * 0.82, camAt.z + d * 0.57);
     }
     if (shakeT > 0) {
       camera.position.x += (Math.random() - 0.5) * shakeT * 1.4;
@@ -573,7 +539,7 @@ export function createView(canvas) {
     }
     camera.lookAt(look);
     // shift the picture up so it is not hidden behind the menu buttons
-    if (screen === 'home') camera.setViewOffset(w, h, 0, h * 0.07, w, h);
+    if (screen === 'home') camera.setViewOffset(w, h, 0, h * (camera.aspect > 0.52 ? 0.085 : 0.07), w, h);
     else if (screen === 'skins') camera.setViewOffset(w, h, 0, h * 0.25, w, h);
     else camera.clearViewOffset();
   }
@@ -592,12 +558,12 @@ export function createView(canvas) {
     punchT = Math.max(0, punchT - dt);
     const inMenu = screen === 'home' || screen === 'skins' || screen === 'settings';
     const view = inMenu ? 'menu' : mode;
-    const scene = { menu, hop: sky, rush, crowd }[view];
+    const scene = { menu, hop: sky, rush, munch }[view];
     if (pMesh.parent !== scene) { scene.add(pMesh); parts.length = 0; }
     if (inMenu) drawMenu(mode, skin);
     else if (mode === 'hop') drawHop(game, screen, skin, record);
     else if (mode === 'rush') drawRush(game, screen, skin);
-    else drawCrowd(game, screen, skin);
+    else drawMunch(game, screen, skin, dt);
     drawParticles(dt);
     placeCamera(view, screen, game);
     renderer.render(scene, camera);
@@ -652,9 +618,9 @@ export function createView(canvas) {
     burst: (color, n, speed) => burst(player, color, n, speed),
     confetti: () => burst(projected.set(player.x, player.y + 1.5, player.z), ['#ffd23f', '#3ff0ff', '#ff5c8a', '#8cff66'], 140, 9),
     clear: () => { parts.length = 0; shakeT = 0; },
-    // screen position of a point above the player
-    project(height = 1.6) {
-      projected.copy(player); projected.y += height; projected.project(camera);
+    // screen position of a point in the world
+    projectAt(x, y, z) {
+      projected.set(x, y, z).project(camera);
       return { x: (projected.x * 0.5 + 0.5) * w, y: (-projected.y * 0.5 + 0.5) * h };
     },
   };

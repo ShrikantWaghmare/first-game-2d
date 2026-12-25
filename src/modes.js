@@ -1,7 +1,7 @@
 // One interface over the three game modes.
 import { createHop, stepHop, reviveHop, steer as steerHop } from './hop.js';
 import { createRush, stepRush, move, reviveRush } from './rush.js';
-import { createCrowd, stepCrowd, steer, reviveCrowd, progress } from './crowd.js';
+import { createMunch, stepMunch, reviveMunch, setDirection, progress } from './munch.js';
 import { REVIVE_MIN_SCORE } from './rules.js';
 
 const seed = () => (Math.random() * 2 ** 32) >>> 0;
@@ -20,11 +20,11 @@ export const MODES = {
     press: (g, x) => move(g, x < 0.5 ? -1 : 1),
     canRevive: (g) => g.score >= REVIVE_MIN_SCORE,
   },
-  crowd: {
-    hint: 'Drag to steer. Pick the best gates!',
-    create: (save) => createCrowd(save.level), step: stepCrowd, revive: reviveCrowd,
+  munch: {
+    hint: 'Touch and slide to move. Eat, grow, then gobble the giant cake!',
+    create: (save) => createMunch(save.level), step: stepMunch, revive: reviveMunch,
     press: () => {},
-    drag: (g, dx) => steer(g, dx * 9),
+    stick: setDirection,
     canRevive: (g) => progress(g) > 0.3,
   },
 };
