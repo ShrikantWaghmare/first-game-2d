@@ -79,5 +79,5 @@ test('crowd: losing the boss fight can be revived once and then wins', () => {
 });
 
 test('new save fields are repaired', () => {
-  assert.deepEqual([sanitize(null).level, sanitize({ mode: 'zzz', level: -4 }).mode, sanitize({ level: 7.9 }).level], [1, 'loop', 7]);
+  assert.deepEqual([sanitize(null).level, sanitize({ mode: 'loop', level: -4 }).mode, sanitize({ level: 7.9 }).level], [1, 'hop', 7]);
 });

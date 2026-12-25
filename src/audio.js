@@ -29,6 +29,8 @@ export function createAudio() {
       (v ? ctx.suspend() : ctx.resume()).catch(() => {});
     },
     flip: () => tone(320, 0.07, 'triangle', 0.12, 160),
+    jump: () => tone(260, 0.09, 'sine', 0.1, 260),
+    spring: () => { tone(240, 0.3, 'triangle', 0.14, 700); tone(360, 0.3, 'sine', 0.08, 900, 0.05); },
     pass: (n) => tone(440 + (n % 12) * 35, 0.08, 'sine', 0.09),
     gem: () => { tone(880, 0.08, 'square', 0.05); tone(1320, 0.12, 'square', 0.05, 0, 0.06); },
     close: () => { tone(660, 0.1, 'triangle', 0.12); tone(990, 0.16, 'triangle', 0.12, 0, 0.07); },

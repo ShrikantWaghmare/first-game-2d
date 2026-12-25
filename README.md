@@ -1,8 +1,9 @@
 # Loop Flip
 
-3D one-finger arcade game with three modes. Capacitor 9 + three.js + AdMob. Portrait, Android 8+.
+Cartoon-style 3D one-finger arcade game with three modes and six original characters.
+Capacitor 9 + three.js + AdMob. Portrait, Android 8+.
 
-- **Ring:** tap to hop inside or outside the ring. 3 lives.
+- **Sky Hop:** drag to steer and bounce up through floating islands. 3 lives.
 - **Rush:** tap left or right to change lane. 3 lives.
 - **Crowd:** drag through gates, dodge rollers, beat the boss. Endless levels.
 
@@ -52,9 +53,12 @@ With Android Studio instead: install Node 24, run `npm ci`, `npm run sync`, open
 - Declare: contains ads; advertising ID used; target audience 13+.
 - Data safety (AdMob): approximate location, app interactions, diagnostics, device IDs.
   Confirm against Google's current AdMob data disclosure page.
-- Graphics are in `store/`; text is in `store/listing.txt`.
+- Graphics are in `store/`; text is in `store/listing.txt`. Regenerate them with
+  `python3 scripts/art.py` and `python3 scripts/store_shots.py` after `npm run build`.
 - After release, publish `app-ads.txt` on your developer website (AdMob gives the line).
 - Exact form answers: `store/play-console-answers.md`.
 
 ## Tests
 `npm test` (game logic, ad handling) and `python3 tests/browser_test.py` (full UI, needs Playwright).
+
+The font in `www/fonts/` is Fredoka, under the SIL Open Font License (`OFL.txt`).

@@ -58,7 +58,7 @@ function show(name) {
 function refresh() {
   document.body.dataset.mode = save.mode;
   $$('[data-gems]').forEach((e) => { e.textContent = save.gems; });
-  $('[data-stat=loop]').textContent = `Best ${save.best}`;
+  $('[data-stat=hop]').textContent = `Best ${save.bestHop}`;
   $('[data-stat=rush]').textContent = `Best ${save.bestRush}`;
   $('[data-stat=crowd]').textContent = `Level ${save.level}`;
   $$('.mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === save.mode)));
@@ -69,7 +69,10 @@ function refresh() {
   $('#vibe').textContent = `Vibration: ${save.vibe ? 'On' : 'Off'}`;
   $('#privacy').hidden = !ads.privacyRequired();
   $('#policy').hidden = !CONFIG.PRIVACY_URL;
+  if (view) $('#heroPic').src = view.thumbnail(save.skin);
 }
+
+const bestFor = (key) => (key === 'rush' ? save.bestRush : save.bestHop);
 
 let toastTimer = null;
 function toast(msg) {
@@ -105,7 +108,7 @@ function newRun() {
   runId += 1;
   fresh();
   started = finalized = rewardedThisRun = doubled = false;
-  bestAtStart = save.mode === 'rush' ? save.bestRush : save.best;
+  bestAtStart = bestFor(save.mode);
   acc = 0;
   $('#readyText').textContent = save.mode === 'crowd' ? `Level ${game.level}: tap to start` : 'Tap to start';
   $('#readyHint').textContent = mode().hint;
@@ -113,7 +116,7 @@ function newRun() {
 }
 
 function record() {          // saved as soon as it happens, so an app kill cannot lose it
-  if (save.mode === 'loop') save.best = Math.max(save.best, game.score);
+  if (save.mode === 'hop') save.bestHop = Math.max(save.bestHop, game.score);
   else if (save.mode === 'rush') save.bestRush = Math.max(save.bestRush, game.score);
   else if (game.won) save.level = Math.max(save.level, game.level + 1);
   storeSave(save);
@@ -135,7 +138,7 @@ function finishRun() {
   const crowd = save.mode === 'crowd';
   $('#overTitle').textContent = crowd ? (game.won ? `Level ${game.level} complete!` : 'So close!') : isBest ? 'New best!' : 'Game over';
   $('#overScore').textContent = crowd ? (game.won ? `\u2605 ${game.count}` : `${Math.round(progress(game) * 100)}%`) : game.score;
-  $('#overSub').textContent = crowd ? (game.won ? `Next: level ${save.level}` : 'Try the level again') : `Best ${save.mode === 'rush' ? save.bestRush : save.best}`;
+  $('#overSub').textContent = crowd ? (game.won ? `Next: level ${save.level}` : 'Try the level again') : `Best ${bestFor(save.mode)}`;
   $('#again').textContent = crowd && game.won ? 'Next level' : 'Play again';
   $('#runGems').textContent = `+${game.gems}`;
   if (isBest) { audio.best(); view?.confetti(); }
@@ -234,7 +237,10 @@ function back() {
 // ---------- events from the simulation ----------
 function drain() {
   for (const e of game.events.splice(0)) {
-    if (e.type === 'flip' || e.type === 'move') { audio.flip(); buzz(false); }
+    if (e.type === 'move') { audio.flip(); buzz(false); }
+    else if (e.type === 'jump') audio.jump();
+    else if (e.type === 'spring') { audio.spring(); buzz(false); view?.punch(); pop('BOING!'); }
+    else if (e.type === 'mile') { audio.good(); view?.confetti(); pop(`${e.at} m!`, 'good'); }
     else if (e.type === 'pass') audio.pass(game.passed);
     else if (e.type === 'close') { audio.close(); view?.punch(); pop('CLOSE! +3'); }
     else if (e.type === 'gem') { audio.gem(); view?.burst(0x3ff0ff, 5, 3); }
@@ -245,7 +251,7 @@ function drain() {
       else { audio.hit(); buzz(true); view?.shake(); pop(text, 'bad'); }
     } else if (e.type === 'hit') {
       audio.hit(); buzz(true); view?.shake(); view?.burst(0xff2f62, 16, 5);
-      pop(e.diff ? `\u2212${-e.diff}` : 'Ouch!', 'bad');
+      pop(e.diff ? `\u2212${-e.diff}` : save.mode === 'hop' ? 'Saved!' : 'Ouch!', 'bad');
     } else if (e.type === 'fight') { pop('FIGHT!'); view?.punch(); }
     else if (e.type === 'win') {
       audio.best(); view?.confetti(); pop('YOU WIN!', 'good'); record();
@@ -258,9 +264,13 @@ function drain() {
 }
 
 // ---------- HUD ----------
-const hud = { score: '', hearts: '', bar: -1 };
+const hud = { score: '', hearts: '', bar: -1, sky: '' };
 function drawHud() {
   const crowd = save.mode === 'crowd';
+  // the sky changes the higher you climb
+  const high = save.mode === 'hop' && screen !== 'home' && screen !== 'skins' ? game.score : 0;
+  const sky = high >= 140 ? 'night' : high >= 60 ? 'sunset' : 'day';
+  if (sky !== hud.sky) { hud.sky = sky; document.body.dataset.sky = sky; }
   const score = crowd ? `Level ${game.level}` : String(game.score);
   if (score !== hud.score) { hud.score = score; $('#score').textContent = score; }
   const hearts = crowd ? '' : '\u2665'.repeat(Math.max(0, game.hearts)) + '\u2661'.repeat(Math.max(0, 3 - game.hearts));
@@ -271,7 +281,7 @@ function drawHud() {
     const bubble = $('#bubble');
     bubble.hidden = !view || game.count <= 0 || !(screen === 'ready' || screen === 'playing' || screen === 'paused' || screen === 'dying');
     if (!bubble.hidden) {
-      const p = view.project(1.5);
+      const p = view.project(game.fighting ? -0.3 : 1.5);   // clear of the boss's face
       bubble.textContent = game.count;
       bubble.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
     }
@@ -310,7 +320,7 @@ function frame(ts) {
   const dt = last && !hidden ? Math.min(0.1, Math.max(0, (ts - last) / 1000)) : 0;
   last = ts;
   tick(dt);
-  view?.render({ mode: save.mode, screen, game, dt: screen === 'paused' ? 0 : dt, color: SKINS[save.skin].color });
+  view?.render({ mode: save.mode, screen, game, dt: screen === 'paused' ? 0 : dt, skin: save.skin, record: bestAtStart });
   drawHud();
   requestAnimationFrame(frame);
 }
@@ -341,7 +351,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !e.repeat) { e.preventDefault(); press(0.75); }
   if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
     const right = e.code === 'ArrowRight';
-    if (save.mode === 'crowd' && screen === 'playing') mode().drag(game, right ? 0.06 : -0.06);
+    if (mode().drag && screen === 'playing') mode().drag(game, right ? 0.06 : -0.06);
     else if (!e.repeat) press(right ? 0.75 : 0.25);
   }
 });
@@ -379,9 +389,9 @@ function renderSkins() {
     const b = document.createElement('button');
     const owned = save.owned.includes(i);
     b.className = save.skin === i ? 'sel' : '';
-    b.innerHTML = `<i style="background:${skin.color}"></i>${skin.name}<small>${save.skin === i ? 'Selected' : owned ? 'Owned' : `\u25C6 ${skin.cost}`}</small>`;
+    b.innerHTML = `<img alt="" src="${view ? view.thumbnail(i) : ''}"><b>${skin.name}</b><small>${save.skin === i ? '\u2713' : owned ? 'Use' : `\u25C6 ${skin.cost}`}</small>`;
     b.onclick = () => {
-      if (pickSkin(save, i)) { storeSave(save); renderSkins(); refresh(); }
+      if (pickSkin(save, i)) { audio.unlock(); audio.good(); storeSave(save); renderSkins(); refresh(); view?.confetti(); }
       else toast(`Need ${skin.cost - save.gems} more gems`);
     };
     grid.appendChild(b);
@@ -403,9 +413,10 @@ if (native) {
   App.addListener('appStateChange', ({ isActive }) => setHidden(!isActive));
 }
 
+document.fonts?.load('700 100px Fredoka').catch(() => {});   // gate numbers are drawn on canvas
 resize();
 show('home');
 requestAnimationFrame(frame);
 ads.init().then(() => { updateBanner(); refresh(); });
 
-if (!native) window.__loopflip = { get screen() { return screen; }, get game() { return game; }, save, back };
+if (!native) window.__loopflip = { get screen() { return screen; }, get game() { return game; }, save, back, picture: (i, size) => view.thumbnail(i, size) };

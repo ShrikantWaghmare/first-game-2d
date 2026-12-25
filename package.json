@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",
+    "@fontsource/fredoka": "^5.3.1",
     "esbuild": "^0.28.2"
   },
   "private": true,

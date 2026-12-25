@@ -3,7 +3,7 @@
 ## App setup
 | Field | Answer |
 |---|---|
-| App name | Loop Flip: One Tap Dodge |
+| App name | Loop Flip: Sky Hop & Run |
 | Type / price | Game / Free |
 | Category | Arcade |
 | Privacy policy | https://shrikantwaghmare.github.io/privacy-policy.html |
@@ -15,9 +15,14 @@
 | App access | All functionality available without restrictions |
 | Ads | Yes, contains ads |
 | Target age | 13-15, 16-17, 18 and over |
-| Content rating | Category Game; answer No to violence, sexual content, language, drugs, gambling, user interaction, location sharing and purchases |
+| Content rating | Category Game. Violence: only mild cartoon violence (characters charge a cartoon monster, no blood), so answer Yes if asked about cartoon or fantasy violence. No to sexual content, language, drugs, gambling, user interaction, location sharing and purchases |
 | Advertising ID | Yes: advertising or marketing, analytics, fraud prevention |
 | News / government / health / financial features | No / none |
+
+**Risk to know:** the characters are cute. If Google decides the store listing appeals to
+children under 13, it can reject the app. The fix is then either to tone down the store art, or to add
+under-13 to the target age, which needs a neutral age screen and Families-compliant ads.
+Source: https://support.google.com/googleplay/android-developer/answer/9867159
 
 ## Data safety
 - Collects or shares data: **Yes**. Encrypted in transit: **Yes**.

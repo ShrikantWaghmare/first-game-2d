@@ -1,5 +1,5 @@
 // One interface over the three game modes.
-import { createGame, step, flip, revive } from './core.js';
+import { createHop, stepHop, reviveHop, steer as steerHop } from './hop.js';
 import { createRush, stepRush, move, reviveRush } from './rush.js';
 import { createCrowd, stepCrowd, steer, reviveCrowd, progress } from './crowd.js';
 import { REVIVE_MIN_SCORE } from './rules.js';
@@ -7,10 +7,11 @@ import { REVIVE_MIN_SCORE } from './rules.js';
 const seed = () => (Math.random() * 2 ** 32) >>> 0;
 
 export const MODES = {
-  loop: {
-    hint: 'Tap to hop inside or outside the ring',
-    create: () => createGame(seed()), step, revive,
-    press: (g) => flip(g),
+  hop: {
+    hint: 'Drag left or right. Bounce as high as you can!',
+    create: () => createHop(seed()), step: stepHop, revive: reviveHop,
+    press: () => {},
+    drag: (g, dx) => steerHop(g, dx * 10),
     canRevive: (g) => g.score >= REVIVE_MIN_SCORE,
   },
   rush: {

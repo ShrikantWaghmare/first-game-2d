@@ -21,8 +21,10 @@ BOT = """() => { window.__bot = true; const L = window.__loopflip;
   const key = (code) => window.dispatchEvent(new KeyboardEvent('keydown', {code}));
   const run = () => { if (!window.__bot) return; const g = L.game;
     if (L.screen === 'playing') {
-      if (L.save.mode === 'loop') { const s = g.spikes.find(x => !x.passed);
-        if (s && s.side === g.side && (s.a - g.theta) / 1.9 < 0.4) key('Space'); }
+      if (L.save.mode === 'hop') { const apex = g.vy > 0 ? g.y + g.vy * g.vy / 60 : g.y; let best = null;
+        for (const q of g.pads) if (!q.broken && q.y <= apex - 0.02 && (!best || q.y > best.y)) best = q;
+        if (best) { const t = (g.vy + Math.sqrt(Math.max(0, g.vy * g.vy - 60 * (best.y - g.y)))) / 30;
+          g.tx = best.x + (best.amp ? best.amp * Math.sin((g.t + t) * 1.4 + best.phase) : 0); } }
       else if (L.save.mode === 'rush') { const r = g.rows.find(x => !x.passed);
         if (r && r.blocked.includes(g.lane) && (r.z - g.dist) / 13 < 0.6) {
           const free = [-1,0,1].filter(l => !r.blocked.includes(l)).sort((a,b) => Math.abs(a-g.lane) - Math.abs(b-g.lane))[0];
@@ -59,12 +61,14 @@ with sync_playwright() as p:
     pg.click('#gift'); check(G(pg, 'save.gems') == 10, 'daily gift adds 10')
     check(not pg.is_visible('#gift'), 'gift only once a day')
 
-    # ---- ring ----
+    # ---- sky hop ----
     pg.click('#play'); check(screen(pg) == 'ready', 'play -> ready')
     tap(pg); check(screen(pg) == 'playing', 'tap starts')
-    side = G(pg, 'game.side'); tap(pg); check(G(pg, 'game.side') == -side, 'ring: tap flips once')
+    pg.mouse.move(200, 500); pg.mouse.down(); pg.mouse.move(280, 500, steps=4); pg.mouse.up()
+    check(G(pg, 'game.tx') > 1, 'hop: drag steers right')
+    pg.keyboard.press('ArrowLeft'); check(G(pg, 'game.tx') < 2.1, 'hop: arrow keys steer')
     pg.click('#pause'); check(screen(pg) == 'paused', 'pause button')
-    th = G(pg, 'game.theta'); pg.wait_for_timeout(400); check(G(pg, 'game.theta') == th, 'frozen while paused')
+    height = G(pg, 'game.y'); pg.wait_for_timeout(400); check(G(pg, 'game.y') == height, 'frozen while paused')
     pg.click('#resume'); check(screen(pg) == 'ready', 'resume waits for a tap')
     pg.click('#pause'); check(screen(pg) == 'paused', 'pause from resume screen keeps run')
     pg.click('#resume'); tap(pg)
@@ -75,13 +79,14 @@ with sync_playwright() as p:
 
     pg.click('#play'); tap(pg); pg.evaluate(BOT)
     pg.wait_for_function('window.__loopflip.game.score >= 7')
-    pg.screenshot(path=f'{SHOTS}/ring.png')
+    pg.screenshot(path=f'{SHOTS}/hop.png')
     pg.evaluate('window.__bot=false')
-    pg.wait_for_function('window.__loopflip.game.hearts < 3'); check(screen(pg) in ('playing',), 'ring: first hit only costs a life')
+    pg.evaluate('(() => { const g = window.__loopflip.game; g.tx = g.x; g.pads = []; g.nextY = 1e9; })()')
+    pg.wait_for_function('window.__loopflip.game.hearts < 3'); check(screen(pg) == 'playing', 'hop: first fall only costs a life')
     until(pg, 'revive'); check(pg.is_disabled('#watch'), 'revive buttons locked briefly')
-    check(pg.evaluate("JSON.parse(localStorage.getItem('loopflip.save.v1')).best") >= 7, 'best stored before revive choice')
+    check(pg.evaluate("JSON.parse(localStorage.getItem('loopflip.save.v1')).bestHop") >= 7, 'best stored before revive choice')
     score = G(pg, 'game.score'); press(pg, '#watch'); claim(pg); until(pg, 'ready')
-    check(G(pg, 'game.score') == score and G(pg, 'game.hearts') == 2, 'ring: revive keeps score, gives 2 lives')
+    check(G(pg, 'game.score') == score and G(pg, 'game.hearts') == 2, 'hop: revive keeps score, gives 2 lives')
     tap(pg); until(pg, 'over'); check(True, 'second death goes to game over')
     check(pg.text_content('#overTitle') == 'New best!', 'new best title')
     gems, wallet = G(pg, 'game.gems'), G(pg, 'save.gems')
@@ -137,7 +142,8 @@ with sync_playwright() as p:
 
     # ---- shop, settings, persistence ----
     pg.evaluate('window.__loopflip.save.gems = 500')
-    pg.click('#openSkins'); pg.click('#grid button:nth-child(2)'); check(G(pg, 'save.skin') == 1, 'buy colour')
+    pg.click('#openSkins'); pg.click('#grid button:nth-child(2)'); check(G(pg, 'save.skin') == 1, 'buy a character')
+    check(pg.evaluate("[...document.querySelectorAll('#grid img')].filter(i => i.complete && i.naturalWidth > 100).length") == 6, 'six character pictures drawn')
     pg.click('#grid button:nth-child(6)'); check(G(pg, 'save.skin') == 1, 'cannot overspend')
     pg.click('#skins .back'); pg.click('#openSettings'); pg.click('#sound'); pg.click('#vibe')
     pg.click('#settings .back'); pg.reload(); pg.wait_for_function('window.__loopflip')
@@ -156,7 +162,12 @@ with sync_playwright() as p:
             assert box['x'] >= 0 and box['x'] + box['width'] <= w and box['y'] + box['height'] <= h - 50, (w, h, sel, box)
         title, mode = v.locator('#gift').bounding_box(), v.locator('#modes').bounding_box()
         assert title['y'] + title['height'] < mode['y'], (w, h, 'overlap', title, mode)
-        v.screenshot(path=f'{SHOTS}/size_{w}x{h}.png'); v.context.close()
+        v.screenshot(path=f'{SHOTS}/size_{w}x{h}.png')
+        v.click('#openSkins'); v.wait_for_timeout(300)
+        for sel in ['#skins h2', '#grid button >> nth=0', '#grid button >> nth=5', '#skins .back']:
+            box = v.locator(sel).bounding_box()
+            assert box['x'] >= 0 and box['x'] + box['width'] <= w and box['y'] >= 0 and box['y'] + box['height'] <= h, (w, h, sel, box)
+        v.screenshot(path=f'{SHOTS}/shop_{w}x{h}.png'); v.context.close()
         check(True, f'layout {w}x{h}')
 
     m = new_page(360, 740); random.seed(3)

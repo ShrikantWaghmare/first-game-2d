@@ -3,5 +3,5 @@
   "appName": "Loop Flip",
   "webDir": "www",
   "plugins": { "SystemBars": { "style": "DARK" } },
-  "android": { "backgroundColor": "#151a3d" }
+  "android": { "backgroundColor": "#3aa6ff" }
 }

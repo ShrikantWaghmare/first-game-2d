@@ -1,5 +1,5 @@
 // Crowd mode: steer through gates, dodge rollers, beat the boss. Each level is fixed (seeded by number).
-import { rng } from './core.js';
+import { rng } from './rng.js';
 export const HALF = 3;            // road half width
 export const START = 10;
 export const MAX = 999;

@@ -1,5 +1,5 @@
 // Rush mode: three-lane runner. Pure logic, deterministic per seed.
-import { rng } from './core.js';
+import { rng } from './rng.js';
 export const HEARTS = 3;
 export const HIT_Z = 0.7;
 export const CLOSE_T = 0.3;
